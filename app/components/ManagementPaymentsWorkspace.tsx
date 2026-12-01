@@ -31,6 +31,10 @@ const submissionDate = new Intl.DateTimeFormat(undefined, { month: 'short', day:
 const pesoAmount = new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP' });
 const decimalAmount = new Intl.NumberFormat('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
+const billingMonth = new Intl.DateTimeFormat('en-PH', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+const billingDate = new Intl.DateTimeFormat('en-PH', { dateStyle: 'medium', timeZone: 'UTC' });
+const isMultiPeriod = (row: Row) => Boolean(row.batch_id) && Number(row.batch_total) > Number(row.amount);
+
 const statusLabel = (status: unknown) => status === 'pending' ? 'For Review' : status === 'approved' ? 'Verified' : 'Rejected';
 export function ManagementPaymentsWorkspace({ initialSearch = '' }: { initialSearch?: string }) {
   const revision = useAccountRevision();
@@ -42,7 +46,10 @@ export function ManagementPaymentsWorkspace({ initialSearch = '' }: { initialSea
   const [month,setMonth] = useState('');
   const [summary,setSummary] = useState<Row | null>(null);
   const [selected,setSelected] = useState<Row | null>(null);
+  const [coverage, setCoverage] = useState<{ batch: string; rows?: Row[] }>();
   const [creating,setCreating] = useState(false);
+  const [rejecting, setRejecting] = useState(false);
+  const [rejectError, setRejectError] = useState('');
   const [tenants,setTenants] = useState<Row[]>([]);
   const [rooms,setRooms] = useState<Row[]>([]);
   const [assignments,setAssignments] = useState<Row[]>([]);
@@ -99,6 +106,20 @@ export function ManagementPaymentsWorkspace({ initialSearch = '' }: { initialSea
       }).catch(() => { if (!controller.signal.aborted) setDirectoryState('failed'); });
     return () => controller.abort();
   },[revision, refresh]);
+  const selectedBatch = selected && isMultiPeriod(selected) ? String(selected.batch_id) : '';
+  useEffect(() => {
+    if (!selectedBatch) return;
+    const controller = new AbortController();
+    fetch(`/api/operations?resource=payments&recordId=${encodeURIComponent(selectedBatch)}&pageSize=100`, { signal: controller.signal })
+      .then(async response => {
+        if (!response.ok) throw new Error();
+        const result = await response.json();
+        if (!controller.signal.aborted) setCoverage({ batch: selectedBatch, rows: result.rows });
+      })
+      .catch(() => { if (!controller.signal.aborted) setCoverage({ batch: selectedBatch }); });
+    return () => controller.abort();
+  }, [selectedBatch, revision]);
+
   async function exportPayments() {
     if (exporting) return;
     setExporting(true);
@@ -131,12 +152,27 @@ export function ManagementPaymentsWorkspace({ initialSearch = '' }: { initialSea
   const totalInvoices = Number(overview?.paid || 0)+Number(overview?.pending || 0)+Number(overview?.overdue || 0);
   const rate = totalInvoices ? `${Math.round(100*Number(overview?.paid || 0)/totalInvoices)}%` : '—';
   const tenantName = (id: unknown) => show(tenants.find(row => row.user_id === id)?.display_name);
-  const tenantReference = (id: unknown) => tenants.find(row => row.user_id === id)?.tenant_reference;
   const roomName = (id: unknown) => {
     const current = assignments.find(row => row.tenant_id === id && !row.ended_on);
     return current ? show(rooms.find(room => room.id === current.room_id)?.room_number) : '—';
   };
   const invoiceCurrency = (id: unknown) => show(invoices.find(row => row.id === id)?.currency);
+  const paymentAmount = (amount: unknown, invoiceId: unknown) => {
+    const currency = invoiceCurrency(invoiceId);
+    if (amount == null || !Number.isFinite(Number(amount))) return '—';
+    if (currency === 'PHP') return pesoAmount.format(Number(amount));
+    return [decimalAmount.format(Number(amount)), currency === '—' ? '' : currency].filter(Boolean).join(' ');
+  };
+  const billingPeriod = (id: unknown, detailed = false) => {
+    const invoice = invoices.find(row => row.id === id);
+    if (!invoice?.coverage_start) return 'Billing period unavailable';
+    const start = String(invoice.coverage_start);
+    const end = String(invoice.coverage_end || start);
+    if (detailed || start.slice(0, 7) !== end.slice(0, 7)) {
+      return billingDate.formatRange(new Date(start), new Date(end));
+    }
+    return billingMonth.format(new Date(start));
+  };
   async function mutate(action: string, data: Record<string,unknown>) {
     const response = await fetch('/api/operations',{ method:'POST',headers:{ 'Content-Type':'application/json' },body:JSON.stringify({ action,data }) });
     if (!response.ok) throw new Error('The change could not be saved. Check the details and try again.');
@@ -144,13 +180,14 @@ export function ManagementPaymentsWorkspace({ initialSearch = '' }: { initialSea
   async function review(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); if (!selected || busy) return;
     const form = new FormData(event.currentTarget);
-    const decision = (event.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null;
-    if (selected.method === 'cash' && decision?.value === 'approved' && form.get('cash_received') !== 'on') { setMessage('Confirm the admin received the cash before approval.'); return; }
-    if (selected.method === 'gcash' && decision?.value === 'approved' && form.get('gcash_received') !== 'on') { setMessage('Verify the transaction in the merchant account before approval.'); return; }
+    const submitter = (event.nativeEvent as SubmitEvent).submitter;
+    const decision = submitter instanceof HTMLButtonElement && submitter.value ? submitter.value : form.get('status');
+    if (selected.method === 'cash' && decision === 'approved' && form.get('cash_received') !== 'on') { setMessage('Confirm the admin received the cash before approval.'); return; }
+    if (selected.method === 'gcash' && decision === 'approved' && form.get('gcash_received') !== 'on') { setMessage('Verify the transaction in the merchant account before approval.'); return; }
     setBusy(true);
-    try { await mutate('payment.review',{ id:selected.id,status:(event.nativeEvent as SubmitEvent).submitter instanceof HTMLButtonElement ? ((event.nativeEvent as SubmitEvent).submitter as HTMLButtonElement).value : form.get('status'),note:form.get('note'),cash_received:form.get('cash_received') === 'on',gcash_received:form.get('gcash_received') === 'on' });
-      setSelected(null); setMessage('Payment review saved.'); setRefresh(value => value + 1); await Promise.all([load(), loadSummary()]); }
-    catch (error) { setMessage(error instanceof Error ? error.message : 'Review failed.'); }
+    try { await mutate('payment.review',{ id:selected.id,status:decision,note:form.get('note'),cash_received:form.get('cash_received') === 'on',gcash_received:form.get('gcash_received') === 'on' });
+      setRejecting(false); setRejectError(''); setSelected(null); setMessage('Payment review saved.'); setRefresh(value => value + 1); await Promise.all([load(), loadSummary()]); }
+    catch (error) { const text = error instanceof Error ? error.message : 'Review failed.'; if (decision === 'rejected') setRejectError(text); else setMessage(text); }
     finally { setBusy(false); }
   }
   async function createInvoice(event: FormEvent<HTMLFormElement>) {
@@ -223,8 +260,8 @@ export function ManagementPaymentsWorkspace({ initialSearch = '' }: { initialSea
         </div>
       <section className="payment-table-panel" aria-label="Payment submissions"><div className="payment-table-scroll"><table className="payment-table">{(loading || rows.length > 0) && <thead><tr><th scope="col">Tenant / Room</th><th scope="col">Amount</th><th scope="col">Submitted</th><th scope="col">Status</th></tr></thead>}
         <tbody>{loading && !rows.length ? <tr><td colSpan={4}><DataSkeleton label="Loading payment records" variant="table" /></td></tr> : rows.length ? rows.map(row => <tr key={String(row.id)} onClick={() => { setSelected(row);setCreating(false); }} className={selected?.id === row.id ? 'is-selected' : ''}>
-          <td><button type="button" className="payment-row-select" onClick={() => { setSelected(row);setCreating(false); }}><ProfilePhoto key={String(row.tenant_id)} className="payment-tenant-avatar" userId={String(row.tenant_id)} fallback={initials(tenantName(row.tenant_id))} /><span><strong>{tenantName(row.tenant_id)}</strong><small>{tenantReference(row.tenant_id) ? `${tenantReference(row.tenant_id)} · ` : ''}Room {roomName(row.tenant_id)}</small></span></button></td>
-          <td>{show(row.amount)} {invoiceCurrency(row.invoice_id)}</td><td>{row.created_at ? submissionDate.format(new Date(String(row.created_at))) : '—'}<small className="payment-submitted-time">{new Date(String(row.created_at)).toLocaleTimeString(undefined,{ hour:'numeric',minute:'2-digit' })}</small></td><td><span className={`payment-status payment-status--${row.status}`}>{row.status === 'pending' ? 'For Review' : row.status === 'approved' ? 'Verified' : 'Rejected'}</span></td>
+          <td><button type="button" className="payment-row-select" onClick={() => { setSelected(row);setCreating(false); }}><ProfilePhoto key={String(row.tenant_id)} className="payment-tenant-avatar" userId={String(row.tenant_id)} fallback={initials(tenantName(row.tenant_id))} /><span><strong>{tenantName(row.tenant_id)}</strong><small>Room {roomName(row.tenant_id)}</small></span></button></td>
+          <td><strong className="payment-ledger-amount">{paymentAmount(row.amount, row.invoice_id)}</strong><small className="payment-submitted-time">{billingPeriod(row.invoice_id)}</small>{isMultiPeriod(row) && <small className="payment-submitted-time">Multi-period payment</small>}</td><td>{row.created_at ? submissionDate.format(new Date(String(row.created_at))) : '—'}<small className="payment-submitted-time">{new Date(String(row.created_at)).toLocaleTimeString(undefined,{ hour:'numeric',minute:'2-digit' })}</small></td><td><span className={`payment-status payment-status--${row.status}`}>{row.status === 'pending' ? 'For Review' : row.status === 'approved' ? 'Verified' : 'Rejected'}</span></td>
         </tr>) : <tr><td colSpan={4}><div className="payment-empty"><span className="payment-empty__icon"><Icon name="fileSearch" /></span><strong>No payment submissions to display</strong><p>{search || status || month ? 'Try another search or change the filters.' : 'Payment records will appear here when available.'}</p></div></td></tr>}</tbody>
       </table></div>{count > 25 && <div className="operational-pagination"><button type="button" disabled={page===1} onClick={() => setPage(page-1)}>Previous</button><span>{page} / {Math.ceil(count/25)}</span><button type="button" disabled={page*25>=count} onClick={() => setPage(page+1)}>Next</button></div>}</section>
       </section>
@@ -233,32 +270,61 @@ export function ManagementPaymentsWorkspace({ initialSearch = '' }: { initialSea
       <div className="payment-selected-details tenant-payment-details__body">
 
         <div className="payment-detail-identity"><ProfilePhoto key={String(selected.tenant_id)} className="payment-tenant-avatar" userId={String(selected.tenant_id)} fallback={initials(tenantName(selected.tenant_id))} /><div><strong>{tenantName(selected.tenant_id)}</strong><small>Room {roomName(selected.tenant_id)}</small></div><span className={`payment-status payment-status--${selected.status}`}>{statusLabel(selected.status)}</span></div>
-        <Link className="button button--secondary" href={tenantRecordLink(String(selected.tenant_id),
+        <div className="payment-period-summary">
+          <span>{selectedBatch ? 'Amount for this period' : 'Payment amount'}</span>
+          <strong>{paymentAmount(selected.amount, selected.invoice_id)}</strong>
+          <span>{billingPeriod(selected.invoice_id, true)}</span>
+        </div>
+        <h3>Payment Information</h3><dl className="payment-information payment-record-facts">
+          {selected.batch_total != null && Number(selected.batch_total) !== Number(selected.amount) &&
+            <div><dt>Total covered by this proof</dt><dd>{paymentAmount(selected.batch_total, selected.invoice_id)}</dd></div>}
+          <div><dt>Payment Method</dt><dd>{selected.method === 'gcash' ? 'GCash' : show(selected.method).replaceAll('_', ' ')}</dd></div>
+          <div><dt>Reference Number</dt><dd>{show(selected.reference_number)}</dd></div>
+          <div><dt>Payment Date</dt><dd>{submissionDate.format(new Date(String(selected.created_at)))}</dd></div>
+        </dl>
+        {selectedBatch && <>
+          <h3>Billing periods covered by this proof</h3>
+          {coverage?.batch !== selectedBatch ? <p role="status">Loading billing periods…</p>
+            : coverage.rows?.length ? <dl className="payment-information">
+              {[...coverage.rows].sort((a, b) => {
+                const start = (row: Row) => String(invoices.find(invoice => invoice.id === row.invoice_id)?.coverage_start ?? '');
+                return start(a).localeCompare(start(b));
+              }).map(row => <div key={String(row.id)}>
+                <dt>{billingPeriod(row.invoice_id, true)}</dt><dd>{paymentAmount(row.amount, row.invoice_id)}</dd>
+              </div>)}
+            </dl> : <p role="alert">The billing periods for this proof could not be loaded.</p>}
+        </>}
+        <h3>Proof of Payment</h3>
+        {selected.attachment_id ? <PaymentProofViewer key={String(selected.attachment_id)} attachmentId={String(selected.attachment_id)} /> : <p className="tenant-payment-proof">{selected.method === 'cash' ? 'Cash payment — verify receipt before approval.' : 'No payment proof attached.'}</p>}
+        {selected.status === 'pending' ? <form key={String(selected.id)} className="operational-form payment-detail-form" onSubmit={review}>
+          {selected.method === 'cash' && <label className="payment-confirmation">
+            <input type="checkbox" name="cash_received" />
+            <span><strong>Confirm cash received</strong><small>Reported recipient: {show(selected.cash_recipient)}. Check only after the admin receives the cash.</small></span>
+          </label>}
+          {selected.method === 'gcash' && <label className="payment-confirmation">
+            <input type="checkbox" name="gcash_received" />
+            <span><strong>Verify GCash transfer</strong><small>Check after matching the reference and total in the merchant account.</small></span>
+          </label>}
+          {selected.batch_total != null && Number(selected.batch_total) !== Number(selected.amount) &&
+            <p>Your decision applies to all months covered by this proof.</p>}
+          <div className="payment-review-actions"><button type="button" className="button payment-review-reject" disabled={busy} onClick={() => { setRejectError(''); setRejecting(true); }}>Reject</button><button className="button payment-review-confirm" name="status" value="approved" disabled={busy}>Confirm Payment</button></div>
+        </form> : <div className={`payment-review-result payment-review-result--${selected.status}`}><strong>{selected.status === 'approved' ? '✓ Payment Verified' : 'ⓘ Payment Rejected'}</strong><p>{selected.status === 'approved' ? 'This payment has been confirmed by the admin.' : 'Please contact the admin regarding your payment submission.'}</p>{Boolean(selected.review_note) && <p>{show(selected.review_note)}</p>}</div>}
+        <Link className="button button--secondary payment-tenant-link" href={tenantRecordLink(String(selected.tenant_id),
           assignments.find(row => row.tenant_id === selected.tenant_id && !row.ended_on)?.room_id as string | undefined)}>
           <Icon name="users" />Open Tenant Account
         </Link>
-        <h3>Payment Information</h3><dl className="payment-information">
-          <div><dt>Amount</dt><dd>{show(selected.amount)} {invoiceCurrency(selected.invoice_id)}</dd></div>
-          {selected.batch_total != null && Number(selected.batch_total) !== Number(selected.amount) &&
-            <div><dt>Total covered by this proof</dt><dd>{show(selected.batch_total)} {invoiceCurrency(selected.invoice_id)}</dd></div>}
-          <div><dt>Billing Period</dt><dd>{invoices.find(invoice => invoice.id === selected.invoice_id)?.coverage_start ? new Date(String(invoices.find(invoice => invoice.id === selected.invoice_id)?.coverage_start)).toLocaleDateString(undefined,{ month:'long',year:'numeric' }) : '—'}</dd></div>
-          <div><dt>Payment Method</dt><dd>{show(selected.method)}</dd></div>
-          <div><dt>Reference Number</dt><dd>{show(selected.reference_number)}</dd></div>
-          <div><dt>Payment Date</dt><dd>{new Date(String(selected.created_at)).toLocaleDateString()}</dd></div>
-        </dl><h3>Proof of Payment</h3>
-        {selected.attachment_id ? <PaymentProofViewer key={String(selected.attachment_id)} attachmentId={String(selected.attachment_id)} /> : <p className="tenant-payment-proof">{selected.method === 'cash' ? 'Cash payment — verify receipt before approval.' : 'No payment proof attached.'}</p>}
-        {selected.status === 'pending' ? <form className="operational-form payment-detail-form" onSubmit={review}>
-          {selected.method === 'cash' && <><p>Cash reported as handed to: {show(selected.cash_recipient)}. Confirm only when the admin has received the money.</p><label><input type="checkbox" name="cash_received" /> I confirm the admin received this cash payment.</label></>}
-          {selected.method === 'gcash' && <label><input type="checkbox" name="gcash_received" /> I verified the reference and total payment amount in the GCash merchant account.</label>}
-          {selected.batch_total != null && Number(selected.batch_total) !== Number(selected.amount) &&
-            <p>Your decision applies to all months covered by this proof.</p>}
-          <label>Reason if rejected<textarea name="note" rows={3} maxLength={500} /></label>
-          <div className="payment-review-actions"><button className="button payment-review-reject" name="status" value="rejected" disabled={busy}>Reject</button><button className="button payment-review-confirm" name="status" value="approved" disabled={busy}>Confirm Payment</button></div>
-        </form> : <div className={`payment-review-result payment-review-result--${selected.status}`}><strong>{selected.status === 'approved' ? '✓ Payment Verified' : 'ⓘ Payment Rejected'}</strong><p>{selected.status === 'approved' ? 'This payment has been confirmed by the admin.' : 'Please contact the admin regarding your payment submission.'}</p>{Boolean(selected.review_note) && <p>{show(selected.review_note)}</p>}</div>}
       </div>
     </section>}
     </MobileDetailSurface>
     </div>}
+    <ResponsiveOverlay open={rejecting && Boolean(selected)} onClose={() => setRejecting(false)} title="Reject payment">
+      <form key={String(selected?.id)} className="operational-form payment-detail-form" onSubmit={review}>
+        <input type="hidden" name="status" value="rejected" />
+        <label>Reason if rejected<textarea name="note" rows={3} maxLength={500} /></label>
+        {rejectError && <p role="alert">{rejectError}</p>}
+        <div className="ps-overlay__actions"><button className="button payment-review-reject" name="status" value="rejected" disabled={busy}>{busy ? 'Rejecting…' : 'Reject payment'}</button><button type="button" className="button button--secondary" disabled={busy} onClick={() => setRejecting(false)}>Cancel</button></div>
+      </form>
+    </ResponsiveOverlay>
     <ResponsiveOverlay
       open={creating}
       onClose={() => setCreating(false)}

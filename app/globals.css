@@ -8224,6 +8224,24 @@ button > .close-icon { display: block; width: 18px; height: 18px; flex: 0 0 18px
     padding-bottom: calc(100px + env(safe-area-inset-bottom)) !important;
   }
   .app-shell .main-content::after { content: none; display: none; }
+
+  /* Let the mobile dashboard scroll with the viewport, including in Safari. */
+  .app-shell--management:has(.management-dashboard) {
+    display: block;
+    inline-size: 100%;
+    height: auto;
+    min-height: 100dvh;
+    overflow: visible;
+    overflow-x: clip;
+  }
+  .app-shell--management:has(.management-dashboard) > .main-content {
+    inline-size: 100%;
+    overflow: visible;
+  }
+  .management-dashboard .owner-insights {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .management-dashboard .analytics-months { min-inline-size: 0; }
 }
 
 .detail-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
@@ -8954,6 +8972,9 @@ body:has(.onboarding-overlay[open]) :is(.mobile-nav, .mobile-topbar, .tenant-too
 .payment-filter--search:focus-within { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 .management-payments .finance-ledger .payment-table-panel { min-height: 0; margin-top: 1rem; border: 0; border-top: 1px solid var(--border); border-radius: 0; }
 .management-payments .finance-ledger .payment-table th { background: transparent; color: var(--text-muted); }
+.management-payments .finance-ledger .payment-table th,
+.management-payments .finance-ledger .payment-table td { padding-inline: 8px; text-align: left; }
+.management-payments .finance-ledger .payment-row-select { padding-inline: 0; }
 .management-payments .finance-ledger .payment-table tbody tr { border-top: 1px solid var(--border); }
 .management-payments .finance-ledger .payment-table tbody tr:first-child:last-child:has(.payment-empty) { border: 0; }
 .management-payments .finance-ledger .payment-empty { min-height: 155px; }
@@ -8977,6 +8998,64 @@ body:has(.onboarding-overlay[open]) :is(.mobile-nav, .mobile-topbar, .tenant-too
 .payment-view-switch button { min-height: 44px; }
 .tenant-rent-balances a.payment-row-select { text-decoration: none; }
 .tenant-rent-balances a.payment-row-select:hover strong { text-decoration: underline; }
+.management-payments .payment-ledger-amount { font-weight: 700; font-variant-numeric: tabular-nums; }
+.management-payments .payment-table tr:has(.payment-ledger-amount) > td { padding-block: 9px; line-height: 1.4; }
+.management-payments .payment-table tr:has(.payment-ledger-amount) .payment-submitted-time { margin-top: 3px; }
+.management-payments .payment-period-summary {
+  display: grid;
+  gap: 3px;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface-soft);
+}
+.management-payments .payment-period-summary span { color: var(--text-muted); font-size: .875rem; }
+.management-payments .payment-period-summary strong { font-size: 1.65rem; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.management-payments .payment-detail-identity { margin: 0; }
+.management-payments .payment-record-facts dd { min-width: 0; overflow-wrap: anywhere; }
+.management-payments .payment-tenant-link { width: 100%; min-height: 44px; }
+.management-payments .payment-detail-form { margin-top: 0; padding-top: 4px; }
+.management-payments .payment-detail-form .payment-confirmation {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: 10px;
+  min-height: 44px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface-soft);
+  cursor: pointer;
+}
+.management-payments .payment-confirmation input[type="checkbox"] {
+  width: 20px;
+  height: 20px;
+  min-height: 0;
+  margin: 2px 0 0;
+  accent-color: var(--brand);
+}
+.management-payments .payment-confirmation span { display: grid; gap: 4px; }
+.management-payments .payment-confirmation small { color: var(--text-muted); font-size: .8rem; line-height: 1.4; }
+.management-payments .payment-review-actions .button { min-height: 44px; }
+.management-payments .payment-review-reject { background: var(--brand); border-color: var(--brand); color: #fff; }
+@media (min-width: 768px) {
+  .management-payments .payment-board--details-open > .payment-details-panel {
+    align-self: start;
+    min-height: 0;
+    max-height: min(680px, 82dvh);
+  }
+  .management-payments .payment-details-heading { flex-shrink: 0; }
+  .management-payments .payment-selected-details {
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+  }
+  .management-payments .payment-selected-details > * { flex-shrink: 0; }
+}
+@media (max-width: 540px) {
+  .management-payments .payment-table tr:has(.payment-ledger-amount) .payment-submitted-time { font-size: .7rem; }
+  .management-payments .payment-record-facts > div { gap: 8px; }
+}
 .tenant-balance-shortcut { width: .85em; height: .85em; margin-inline-start: .35em; vertical-align: baseline; }
 @media (max-width: 540px) {
   .room-tabs.payment-view-switch { width: 100%; }
