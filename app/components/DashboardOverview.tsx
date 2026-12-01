@@ -1,5 +1,6 @@
 'use client';
 
+import { useAccountRevision } from './useAccountRevision';
 import { AnalyticsWorkspace } from './AnalyticsWorkspace';
 import { DataSkeleton } from './DataSkeleton';
 
@@ -9,16 +10,18 @@ import { createLatestRequest } from '../lib/workspace-loading';
 import { Icon } from './Icon';
 import { EmptyState, PageHeader } from './ui';
 import { formatTenantMonthlyRent } from '../lib/tenant-dashboard.mjs';
+import { peso, type ExpenseSummary } from '../lib/owner-expenses';
 import dynamic from 'next/dynamic';
 const AccountRequestsDialog = dynamic(() => import('./AccountRequestsDialog').then(module => module.AccountRequestsDialog));
 
 type Row = Record<string, unknown>;
-type Summary = Record<string, unknown>;
+type Summary = Record<string, unknown> & { expense_overview?: ExpenseSummary | null };
 type Role = 'owner' | 'caretaker' | 'tenant';
 const number = (value: unknown) => Number(value || 0);
 const text = (value: unknown) => typeof value === 'string' ? value : '—';
 
 export function DashboardOverview({ role, showAccessRequests = false }: { role: Role; showAccessRequests?: boolean }) {
+  const revision = useAccountRevision();
   const [data, setData] = useState<Summary | null>(null);
   const [recent, setRecent] = useState<Row[]>([]);
   const [roomNumbers, setRoomNumbers] = useState<Record<string, string>>({});
@@ -66,20 +69,37 @@ export function DashboardOverview({ role, showAccessRequests = false }: { role: 
       setData(summary); setRecent(list.rows.slice(0,8)); setError('');
     } catch { if (request.isCurrent()) setError('Dashboard data could not be loaded.'); }
   }, [role]);
-  useEffect(() => { const activeRequests = requests.current; const timer = window.setTimeout(() => void load(),0); return () => { window.clearTimeout(timer); activeRequests.cancel(); }; }, [load]);
+  useEffect(() => { const activeRequests = requests.current; const timer = window.setTimeout(() => void load(),0); return () => { window.clearTimeout(timer); activeRequests.cancel(); }; }, [load, revision]);
   const retry = error && <p role="alert" className="dashboard-data-error">{error} <button type="button" onClick={() => void load()}>Retry</button></p>;
   if (role === 'owner') {
+    const expenses = data?.expense_overview;
     const actionItems = [
       { label:'Payment proofs to review', count:number(data?.pending_payments), href:'/management/payments', note:'submissions awaiting review', tone:'error' },
       { label:'Open maintenance requests', count:number(data?.pending_maintenance), href:'/management/maintenance', note:'requests need follow-up', tone:'warning' },
       { label:'Tenant access requests', count:number(data?.pending_accounts), href:'/management?accessRequests=1', note:'applications awaiting review', tone:'info' },
+      { label:'Bills & Expenses', count:(expenses?.overdue ?? 0) + (expenses?.due_soon ?? 0), href:'/management/expenses', note:'bills overdue or due within 14 days', tone:'warning' },
     ].filter(item => item.count > 0);
     return <div className="management-dashboard">
       {showAccessRequests && <AccountRequestsDialog open />}
       <PageHeader title="Dashboard"
-        action={<><Link className="dashboard-export" href="/management/storage"><Icon name="download" />Export Data</Link></>} />
+        action={<>
+          <Link className="dashboard-export" href="/management/storage"><Icon name="download" />Export Data</Link>
+        </>} />
       {retry}
-      <AnalyticsWorkspace>
+      <AnalyticsWorkspace expenseCard={<Link href="/management/expenses" className="dashboard-panel dashboard-expense-card">
+        <div className="expense-card-total">
+          <h2><Icon name="receipt" />Bills &amp; Expenses</h2>
+          <strong>{expenses ? peso.format(expenses.paid_this_month) : '—'}</strong>
+          <span>Paid this month</span>
+        </div>
+        <dl className="expense-card-schedule">
+          <div data-overdue={Boolean(expenses?.overdue)}>
+            <dt><Icon name="clock" />Overdue bills</dt><dd>{expenses?.overdue ?? '—'}</dd>
+          </div>
+          <div><dt><Icon name="calendar" />Due in 14 days</dt><dd>{expenses?.due_soon ?? '—'}</dd></div>
+        </dl>
+        <span className="expense-card-link">View report <Icon name="arrow" /></span>
+      </Link>}>
       <section className="dashboard-panel dashboard-actions" aria-labelledby="dashboard-actions-title"><div className="dashboard-actions__header">
         <h2 id="dashboard-actions-title">Action Required</h2><Link href="/management/notifications">View All <span aria-hidden="true">→</span></Link>
       </div>{data && actionItems.length ? <div className="dashboard-action-list">{actionItems.map(item => <Link href={item.href} key={item.label}>

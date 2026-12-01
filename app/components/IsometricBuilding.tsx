@@ -99,9 +99,9 @@ function DoorPanel({ hinge, leaf, jamb, height = 31 }: { hinge: [number,number];
     <circle cx={knob.x} cy={knob.y} r="2.4" fill="#e9d8ae" stroke="#68543d" strokeWidth=".7" />
   </g>;
 }
-function RoomTile({ slot, room, state, selected, heatmap, floorLabel, onSelect, onSelectEmpty, overview = false }: {
+function RoomTile({ slot, room, state, selected, heatmap, visitCount, floorLabel, onSelect, onSelectEmpty, overview = false }: {
   slot: RoomPosition; room?: BuildingRoom; state?: RoomIssueSummary; selected: boolean; heatmap: boolean;
-  floorLabel: string; onSelect: (room: BuildingRoom) => void; onSelectEmpty?: (index: number) => void; overview?: boolean;
+  visitCount?: number; floorLabel: string; onSelect: (room: BuildingRoom) => void; onSelectEmpty?: (index: number) => void; overview?: boolean;
 }) {
   const {x,y,door,number} = slot;
   const roomWidth = slot.width ?? 1.4;
@@ -122,7 +122,7 @@ function RoomTile({ slot, room, state, selected, heatmap, floorLabel, onSelect, 
     data-right-wall-height={rightWallHeight}
     transform={squeeze}
     role={interactive ? 'button' : undefined} tabIndex={interactive ? 0 : undefined} aria-pressed={interactive ? selected : undefined}
-    aria-label={`${floorLabel}, Room ${displayNumber}${room ? `, ${room.availability}${state?.openCount ? `, ${state.openCount} open maintenance issues` : ''}` : ', no linked record'}`}
+    aria-label={`${floorLabel}, Room ${displayNumber}${room && visitCount !== undefined ? `, ${visitCount} scheduled visits` : room ? `, ${room.availability}${state?.openCount ? `, ${state.openCount} open maintenance issues` : ''}` : ', no linked record'}`}
     onClick={interactive ? action : undefined} onKeyDown={interactive ? e => keySelect(e,action) : undefined}>
     {!overview && <title>{`Room ${displayNumber}${room ? ` · ${room.room_number}` : ' · No linked record'}`}</title>}
     <polygon points={rect(x,y,1.4,1.2)} className="dorm-room-floor" />
@@ -168,10 +168,10 @@ function Kitchen({ roof, overview = false }: { roof: boolean; overview?: boolean
     {!overview && <text transform={`translate(${point(.56,2.1).x} ${point(.56,2.1).y}) rotate(-69)`} className="dorm-kitchen-label" textAnchor="middle">Outdoor shared kitchen</text>}
   </g>;
 }
-export function FloorPlate({ rooms, floorLabel, issues, selectedRoomId, selectedSlotIndex, heatmap, onSelectRoom, onSelectRoomSpace, onSelectFloor, roof = true, occupancy, showRoomLabels = true, overview = false }: {
+export function FloorPlate({ rooms, floorLabel, issues, selectedRoomId, selectedSlotIndex, heatmap, onSelectRoom, onSelectRoomSpace, onSelectFloor, roof = true, occupancy, visitorCounts, showRoomLabels = true, overview = false }: {
   rooms: BuildingRoom[]; floorLabel: string; issues: Map<string, RoomIssueSummary>; selectedRoomId: string | null;
   selectedSlotIndex: number | null; heatmap: boolean; onSelectRoom: (room: BuildingRoom) => void;
-  onSelectRoomSpace?: (index: number) => void; onSelectFloor?: () => void; roof?: boolean; occupancy?: Map<string, number> | null; showRoomLabels?: boolean; overview?: boolean;
+  onSelectRoomSpace?: (index: number) => void; onSelectFloor?: () => void; roof?: boolean; occupancy?: Map<string, number> | null; visitorCounts?: Map<string, number>; showRoomLabels?: boolean; overview?: boolean;
 }) {
   const uid=useId().replaceAll(':','');
   const layout=roomLayoutForFloor(floorLabel);
@@ -197,6 +197,7 @@ export function FloorPlate({ rooms, floorLabel, issues, selectedRoomId, selected
     {/* Paint rear to front; each room is bound by its number, never array position. */}
     {[...layout].sort((a,b)=>a.y-b.y || a.x-b.x).map(slot=><RoomTile key={slot.number} slot={slot} room={slots[slot.number-1]} state={issues.get(slots[slot.number-1]?.id ?? '')}
       selected={slots[slot.number-1] ? slots[slot.number-1]?.id === selectedRoomId : selectedSlotIndex === slot.number-1}
+      visitCount={visitorCounts ? visitorCounts.get(slots[slot.number-1]?.id ?? '') ?? 0 : undefined}
       heatmap={heatmap} floorLabel={floorLabel} onSelect={onSelectRoom} onSelectEmpty={onSelectRoomSpace} overview={overview} />)}
     <Kitchen roof={roof} overview={overview} />
     <g aria-hidden="true" pointerEvents="none">
@@ -213,6 +214,10 @@ export function FloorPlate({ rooms, floorLabel, issues, selectedRoomId, selected
         return <g key={slot.number}>
           <rect x={p.x-31} y={p.y-7} width="62" height="19" rx="4" fill="#182f42" fillOpacity=".94" />
           <text x={p.x} y={p.y+6} textAnchor="middle" className="dorm-room-label">Room {roomDisplayNumber(floorLabel, slot.number - 1)}</text>
+          {room && visitorCounts?.has(room.id) && <g>
+            <rect x={p.x-26} y={p.y+14} width="52" height="17" rx="8" fill="#125c69" />
+            <text x={p.x} y={p.y+26} textAnchor="middle" className="dorm-badge">{visitorCounts.get(room.id)} {visitorCounts.get(room.id) === 1 ? 'visit' : 'visits'}</text>
+          </g>}
           {room && ((heatmap && Boolean(state?.openCount)) || (!heatmap && occupancy)) && <g>
             <rect x={p.x-20} y={p.y+14} width="40" height="16" rx="8" fill={heatmap ? state?.status==='pending' ? '#a53938' : '#8a641a' : room.availability!=='available' ? '#865851' : count>=room.capacity ? '#a53938' : count ? '#7d641f' : '#35634e'} />
             <text x={p.x} y={p.y+25} textAnchor="middle" className="dorm-badge">{heatmap ? state?.openCount : `${count}/${room.capacity}`}</text>

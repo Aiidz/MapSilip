@@ -5,6 +5,10 @@ import { supabaseSessionCookieOptions } from './app/lib/supabase/cookies';
 import { refreshSupabaseSession, requiresPrivateNoStore } from './app/lib/supabase/proxy';
 
 export async function proxy(request: NextRequest) {
+  // Anonymous requests have no Supabase session to refresh.
+  if (!requiresPrivateNoStore(request.cookies.getAll().map(cookie => cookie.name), 0)) {
+    return NextResponse.next({ request });
+  }
   const hasPartialConfiguration = Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL ||
     process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY);
   if (!hasPartialConfiguration) return NextResponse.next({ request });

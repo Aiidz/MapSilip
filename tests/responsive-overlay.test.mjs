@@ -11,12 +11,13 @@ function overlayHarness() {
   const react = {
     useRef(value) { return slots[cursor++] ??= { current: value }; },
     useCallback(fn) { return fn; },
+    useSyncExternalStore(_subscribe, getSnapshot) { return getSnapshot(); },
     useId() { return 'overlay-title'; },
     useEffect(fn, deps) { const index = cursor++; const old = slots[index]; if (!old || deps.some((v,i) => v !== old.deps[i])) effects.push(() => { old?.cleanup?.(); slots[index] = { deps, cleanup: fn() }; }); },
   };
   const exports = {}; const jsx = (type, props) => ({ type, props });
   const source = ts.transpileModule(readFileSync('app/components/ResponsiveOverlay.tsx','utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX } }).outputText;
-  vm.runInNewContext(source, { exports, window: { history, matchMedia: () => ({ matches:true }), addEventListener(name,fn) { listeners.set(name,fn); }, removeEventListener(name) { listeners.delete(name); } }, document: { documentElement: { classList: { add() {}, remove() {} } } }, require(name) { return name === 'react' ? react : { jsx, jsxs: jsx }; } });
+  vm.runInNewContext(source, { exports, window: { history, matchMedia: () => ({ matches:true }), addEventListener(name,fn) { listeners.set(name,fn); }, removeEventListener(name) { listeners.delete(name); } }, document: { documentElement: { classList: { add() {}, remove() {} } } }, require(name) { if (name === 'react') return react; if (name === 'react-dom') return { createPortal: node => node }; return { jsx, jsxs: jsx }; } });
   return {
     render(props = {}) { cursor = 0; effects = []; const tree = exports.ResponsiveOverlay({ open:true, onClose: () => closes++, title:'Edit', children:'form', ...props }); tree.props.ref.current = dialog; effects.forEach(fn => fn()); return tree; },
     pop() { listeners.get('popstate')?.(); }, dialog, get closes() { return closes; }, get back() { return back; },

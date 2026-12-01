@@ -1,5 +1,6 @@
 'use client';
 
+import styles from './ExportDetails.module.css';
 import { CalendarDateInput } from './CalendarDateInput';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import Link from 'next/link';
@@ -136,7 +137,7 @@ export function StorageManagementWorkspace({ enabled }: { enabled: boolean }) {
         void createArchive(event);
       }}>
         <fieldset disabled={busy}>
-          <legend>{step === 1 ? "Choose the records you want to export" : "Export options"}</legend>
+          <legend className={step === 2 ? "sr-only" : undefined}>{step === 1 ? "Choose the records you want to export" : "Export options"}</legend>
           {step === 1 && <div className="export-options">
             {categories.map(option => <label key={option.value} className="export-option">
               <input type="radio" name="category" value={option.value} checked={category === option.value}
@@ -145,37 +146,36 @@ export function StorageManagementWorkspace({ enabled }: { enabled: boolean }) {
             </label>)}
           </div>}
           {step === 2 && <>
-            <div className="export-category-heading">
+            <div className={styles.heading}>
               <span className="export-category-icon"><Icon name={categories.find(option => option.value === category)?.icon ?? 'building'} /></span>
-              <div><strong>{categories.find(option => option.value === category)?.label}</strong><p>Choose which records to include in your export.</p></div>
+              <div><strong>{categories.find(option => option.value === category)?.label}</strong></div>
             </div>
             {category !== 'payments' && <fieldset className="export-scope">
               <legend>Records to include</legend>
-              <div className="export-scope-options">
+              <div className="export-options">
                 {(['full', category === 'rooms' || category === 'maintenance' ? 'room' : 'tenant'] as const).map(value => {
                   const kind = category === 'rooms' || category === 'maintenance' ? 'room' : 'tenant';
-                  return <label className="export-scope-option" key={value}>
+                  return <label className="export-option" key={value}>
                     <input type="radio" name="scope" value={value} checked={scopeType === value} onChange={() => setScopeType(value)} />
                     <span className="export-scope-icon"><Icon name={value === 'full' ? 'building' : kind === 'room' ? 'map' : 'users'} /></span>
-                    <span className="export-scope-copy"><strong>{value === 'full' ? `All ${kind}s` : `Specific ${kind}`}</strong><small>{value === 'full' ? `Include records for every ${kind}.` : `Choose one ${kind} to include.`}</small></span>
+                    <span className={styles.optionCopy}><strong>{value === 'full' ? `All ${kind}s` : `Specific ${kind}`}</strong><small>{value === 'full' ? `Include records for every ${kind}.` : `Choose one ${kind} to include.`}</small></span>
                   </label>;
                 })}
               </div>
             </fieldset>}
             {category !== 'payments' && (scopeType === 'tenant' || scopeType === 'room') && <ArchiveTargetPicker key={scopeType + category} kind={scopeType} />}
-            {category === 'payments' && <section className="export-date-section" aria-label="Payment history period">
-              <div><strong>Payment history</strong><p>Choose the period to include in this export.</p></div>
+            {category === 'payments' && <section className={styles.period} aria-label="Payment history period">
               <fieldset className="export-scope">
-                <legend className="sr-only">Payment history period</legend>
-                <div className="export-scope-options">
-                  {[['all', 'All payment history', 'Include all payment records.', 'receipt'], ['specific', 'Specific dates', 'Choose a start and end date.', 'calendar']].map(([value, label, description, icon]) => <label className="export-scope-option" key={value}>
+                <legend>Payment history period</legend>
+                <div className="export-options">
+                  {[['all', 'All payment history', 'Include all payment records.', 'receipt'], ['specific', 'Specific dates', 'Choose a start and end date.', 'calendar']].map(([value, label, description, icon]) => <label className="export-option" key={value}>
                     <input type="radio" name="payment_period_choice" value={value} checked={paymentPeriod === value} onChange={() => setPaymentPeriod(value)} />
                     <span className="export-scope-icon"><Icon name={icon as 'receipt' | 'calendar'} /></span>
-                    <span className="export-scope-copy"><strong>{label}</strong><small>{description}</small></span>
+                    <span className={styles.optionCopy}><strong>{label}</strong><small>{description}</small></span>
                   </label>)}
                 </div>
               </fieldset>
-              {paymentPeriod === 'specific' && <div className="export-payment-date">
+              {paymentPeriod === 'specific' && <div className="export-dates">
                 <label>Start date<CalendarDateInput name="from" value={paymentFrom} onValueChange={setPaymentFrom} max={paymentTo || undefined} required /></label>
                 <label>End date<CalendarDateInput name="to" value={paymentTo} onValueChange={setPaymentTo} min={paymentFrom || undefined} required /></label>
               </div>}

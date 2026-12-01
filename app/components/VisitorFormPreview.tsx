@@ -15,11 +15,13 @@ export function VisitorFormPreview({
 }) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
+  const [timeWarning, setTimeWarning] = useState('');
   const [requestKey, setRequestKey] = useState(() => crypto.randomUUID());
-  const [visitDate, setVisitDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [visitDate, setVisitDate] = useState(() => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Manila' }));
 
   function close() {
     setMessage('');
+    setTimeWarning('');
     onClose();
   }
 
@@ -28,6 +30,17 @@ export function VisitorFormPreview({
     if (busy) return;
     const form = event.currentTarget;
     const fields = Object.fromEntries(new FormData(form).entries());
+    const arrival = String(fields.arrival_time ?? '');
+    const departure = String(fields.departure_time ?? '');
+    if (arrival < '09:00' || arrival >= '22:00' || departure <= '09:00' || departure > '22:00') {
+      setTimeWarning('This time is unavailable. Visitors are allowed from 9:00 AM to 10:00 PM.');
+      return;
+    }
+    if (departure <= arrival) {
+      setTimeWarning('Departure must be after arrival.');
+      return;
+    }
+    setTimeWarning('');
     setBusy(true);
     setMessage('');
     try {
@@ -48,7 +61,7 @@ export function VisitorFormPreview({
     }
   }
 
-  const todayStr = new Date().toISOString().slice(0, 10);
+  const todayStr = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Manila' });
 
   return (
     <ResponsiveOverlay open={open} onClose={close} title="Plan a visit" variant="dialog">
@@ -81,13 +94,15 @@ export function VisitorFormPreview({
           <div className="tenant-form-row">
             <label htmlFor="arrival">
               <span>Planned arrival</span>
-              <input id="arrival" name="arrival_time" type="time" required />
+              <input id="arrival" name="arrival_time" type="time" required onChange={event => setTimeWarning(event.target.value && (event.target.value < '09:00' || event.target.value >= '22:00') ? 'This time is unavailable. Visitors are allowed from 9:00 AM to 10:00 PM.' : '')} />
             </label>
             <label htmlFor="departure">
               <span>Planned departure</span>
-              <input id="departure" name="departure_time" type="time" required />
+              <input id="departure" name="departure_time" type="time" required onChange={event => setTimeWarning(event.target.value && (event.target.value <= '09:00' || event.target.value > '22:00') ? 'This time is unavailable. Visitors are allowed from 9:00 AM to 10:00 PM.' : '')} />
             </label>
           </div>
+
+          {timeWarning && <p role="alert">{timeWarning}</p>}
 
           <label htmlFor="visit-purpose">
             <span>Purpose</span>

@@ -6,9 +6,9 @@ const monthLabel = new Intl.DateTimeFormat('en-PH', { month: 'short', timeZone: 
 const localMonth = new Intl.DateTimeFormat('en-CA', { year: 'numeric', month: '2-digit', timeZone: 'Asia/Manila' });
 const currency = new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP', maximumFractionDigits: 2, minimumFractionDigits: 0 });
 
-export function DormOverview({ today, payments, invoices, rooms, roomCounts, repairs, tenantNames, children }: {
+export function DormOverview({ today, payments, invoices, rooms, roomCounts, repairs, tenantNames, expenseCard, children }: {
   today: string; payments: Row[]; invoices: Map<unknown, Row>; rooms: Row[]; roomCounts: Map<string, number>;
-  repairs: Row[]; tenantNames: Map<unknown, string>; children: React.ReactNode;
+  repairs: Row[]; tenantNames: Map<unknown, string>; children: React.ReactNode; expenseCard?: React.ReactNode;
 }) {
   const start = new Date(today.slice(0,7) + '-01T00:00:00Z');
   const months = Array.from({ length: 6 }, (_, i) => {
@@ -50,6 +50,7 @@ export function DormOverview({ today, payments, invoices, rooms, roomCounts, rep
         {rooms.length > 0 ? <div className="dorm-key"><span>Occupied</span><span>Unoccupied</span></div> : <p>No rooms recorded yet.</p>}
       </section>
     </div>
+    {expenseCard}
     <div className="dorm-overview-lower">
       <section className="dorm-feed"><header><h2>Recent activity</h2></header>
         {activity.length ? <ul>{activity.map(item => <li key={item.id}><Link href={item.href}><Icon name={item.icon} /><span><strong>{item.title}</strong><small>{item.detail}</small></span><time dateTime={item.date}>{new Date(item.date).toLocaleDateString('en-PH',{month:'short',day:'numeric',timeZone:'Asia/Manila'})}</time></Link></li>)}</ul> : <p>No payments or repair requests yet.</p>}

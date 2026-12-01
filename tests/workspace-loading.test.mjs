@@ -51,6 +51,7 @@ function workspace(file, component, props, fetch) {
   const exports = {};
   const source = ts.transpileModule(readFileSync(`app/components/${file}.tsx`, 'utf8'), {compilerOptions:{module:ts.ModuleKind.CommonJS, jsx:ts.JsxEmit.ReactJSX, target:ts.ScriptTarget.ES2022}}).outputText;
   vm.runInNewContext(source, {exports, URLSearchParams, AbortController, fetch, window:{setTimeout,clearTimeout}, require(name) {
+    if(name==='./useAccountRevision') return {useAccountRevision:()=>0};
     if(name==='react') return react;
     if(name==='react/jsx-runtime') return {jsx,jsxs:jsx};
     if(name==='./DataSkeleton') return {DataSkeleton:'DataSkeleton'};
@@ -161,4 +162,36 @@ test('failed initial notification request stops skeleton and offers retry',async
  const h=workspace('NotificationWorkspace','NotificationWorkspace',{area:'management'},async()=>({ok:false}));
  h.render();await h.callbacks[0]();const tree=JSON.stringify(h.render());
  assert.equal(tree.includes('"type":"DataSkeleton"'),false);assert.ok(tree.includes('Notifications could not be loaded.'));assert.ok(tree.includes('Retry'));
+});
+
+test('account data refreshes once per notice burst and stops after unmount', () => {
+  const events = new EventTarget();
+  const tasks = new Map();
+  let nextId = 0, revision = 0, cleanup;
+  const window = Object.assign(events, {
+    setTimeout(fn) { tasks.set(++nextId, fn); return nextId; },
+    clearTimeout(id) { tasks.delete(id); },
+  });
+  const react = {
+    useState: () => [revision, update => { revision = update(revision); }],
+    useEffect: effect => { cleanup = effect(); },
+  };
+  const exports = {};
+  const source = ts.transpileModule(readFileSync('app/components/useAccountRevision.ts', 'utf8'), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS },
+  }).outputText;
+  vm.runInNewContext(source, { exports, window, require: name => name === 'react' ? react : { foregroundNotificationReceivedEvent: 'notice' } });
+  exports.useAccountRevision();
+  assert.equal(tasks.size, 0);
+  events.dispatchEvent(new Event('notice'));
+  events.dispatchEvent(new Event('notice'));
+  assert.equal(tasks.size, 1);
+  const [refresh] = tasks.values();
+  tasks.clear();
+  refresh();
+  assert.equal(revision, 1);
+  events.dispatchEvent(new Event('notice'));
+  cleanup();
+  events.dispatchEvent(new Event('notice'));
+  assert.equal(tasks.size, 0);
 });

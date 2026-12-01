@@ -1,5 +1,6 @@
 'use client';
 
+import { useAccountRevision } from './useAccountRevision';
 import { contractMetrics } from './ContractOverview';
 import { manilaToday } from '../lib/room-context.mjs';
 import { DashboardBreakdown } from './DashboardBreakdown';
@@ -20,7 +21,8 @@ function counts(rows: Row[], key: (row: Row) => string) {
   return result;
 }
 
-export function AnalyticsWorkspace({ children }: { children: React.ReactNode }) {
+export function AnalyticsWorkspace({ children, expenseCard }: { children: React.ReactNode; expenseCard?: React.ReactNode }) {
+  const revision = useAccountRevision();
   const [data, setData] = useState<Records>();
   const [failed, setFailed] = useState(false);
   const [attempt, retry] = useState(0);
@@ -31,7 +33,7 @@ export function AnalyticsWorkspace({ children }: { children: React.ReactNode }) 
       .then(entries => { if (!controller.signal.aborted) setData(Object.fromEntries(entries) as Records); })
       .catch(() => { if (!controller.signal.aborted) setFailed(true); });
     return () => controller.abort();
-  }, [attempt]);
+  }, [attempt, revision]);
   useEffect(() => {
     const chart = chartRef.current;
     if (!data || !chart || !window.matchMedia('(max-width: 767px)').matches) return;
@@ -39,7 +41,7 @@ export function AnalyticsWorkspace({ children }: { children: React.ReactNode }) 
     const current = chart.children.item(month) as HTMLElement | null;
     if (current) chart.scrollTo({ left: current.offsetLeft - chart.offsetLeft - (chart.clientWidth - current.offsetWidth) / 2, behavior: 'instant' });
   }, [data]);
-  if (failed) return <><p role="alert">Dashboard records could not be loaded. <button onClick={() => { setFailed(false); retry(attempt + 1); }}>Retry</button></p>{children}</>;
+  if (failed) return <><p role="alert">Dashboard records could not be loaded. <button onClick={() => { setFailed(false); retry(attempt + 1); }}>Retry</button></p>{expenseCard}{children}</>;
   if (!data) return <OwnerDashboardLoading />;
   const names = new Map(data.tenants.map(row => [row.user_id, String(row.display_name)]));
   const rooms = new Map(data.rooms.map(row => [row.id, String(row.room_number)]));
@@ -78,7 +80,7 @@ export function AnalyticsWorkspace({ children }: { children: React.ReactNode }) 
   return <div className="analytics-workspace owner-insights">
     <MetricDetails label="Dashboard records" metrics={[overdueAccounts, pendingPayments, maintenance, contractSummary]} />
     <DormOverview today={today} payments={data.payments} invoices={invoices} rooms={data.rooms}
-      roomCounts={roomCounts} repairs={data.maintenance} tenantNames={names}>{children}</DormOverview>
+      roomCounts={roomCounts} repairs={data.maintenance} tenantNames={names} expenseCard={expenseCard}>{children}</DormOverview>
     <section className="dashboard-panel analytics-monthly" aria-labelledby="maintenance-chart-title">
       <h2 id="maintenance-chart-title">Maintenance Requests Over Time</h2>
       <div ref={chartRef} className="analytics-months" role="group" aria-label={`Monthly maintenance requests for ${year}`}>

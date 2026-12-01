@@ -1,5 +1,6 @@
 'use client';
 
+import { useAccountRevision } from './useAccountRevision';
 import { CalendarDateInput } from './CalendarDateInput';
 import { genderLabel, matchesRoomPolicy } from '../lib/tenant-gender';
 
@@ -22,11 +23,11 @@ function date(value: string) { return new Intl.DateTimeFormat('en-PH', { dateSty
 function time(value: string | null) { return value ? value.slice(0, 5) : 'Time not set'; }
 function status(value: string) { return value.replaceAll('_', ' '); }
 
-export function RoomContextPanel({ roomId, role, onChanged, presentation = 'activity', onViewRequests, displayRoomNumber }: { roomId: string; displayRoomNumber?: string; role: Role; onChanged: () => Promise<void>; presentation?: 'activity' | 'management' | 'maintenance'; onViewRequests?: () => void }) {
+export function RoomContextPanel({ roomId, role, onChanged, presentation = 'activity', onViewRequests, displayRoomNumber, initialResidentId }: { roomId: string; initialResidentId?: string; displayRoomNumber?: string; role: Role; onChanged: () => Promise<void>; presentation?: 'activity' | 'management' | 'maintenance'; onViewRequests?: () => void }) {
   const [context, setContext] = useState<RoomContext | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [selectedResident, setSelectedResident] = useState<RoomResident | null>(null);
+  const [selectedResidentId, setSelectedResidentId] = useState<string | null>(initialResidentId ?? null);
   const [showHistory, setShowHistory] = useState(false);
   const [form, setForm] = useState<'edit' | 'assign' | null>(null);
   const [candidates, setCandidates] = useState<RoomResident[]>([]);
@@ -35,6 +36,7 @@ export function RoomContextPanel({ roomId, role, onChanged, presentation = 'acti
   const [message, setMessage] = useState('');
   const [assignment, setAssignment] = useState<Record<string, FormDataEntryValue> | null>(null);
 
+  const revision = useAccountRevision();
   const load = useCallback(async (signal?: AbortSignal) => {
     setLoading(true); setError('');
     try {
@@ -42,17 +44,17 @@ export function RoomContextPanel({ roomId, role, onChanged, presentation = 'acti
       if (!response.ok) throw new Error(response.status === 403 ? 'You do not have access to this room.' : 'Room details could not be loaded.');
       const data = await response.json() as RoomContext;
       if (!['owner', 'caretaker'].includes(data.viewer_role) || data.room?.id?.toLowerCase() !== roomId.toLowerCase()) throw new Error('Room details could not be verified.');
-      setContext(data);
+      if (!signal?.aborted) setContext(data);
     } catch (caught) {
       if (signal?.aborted) return;
       setError(caught instanceof Error ? caught.message : 'Room details could not be loaded.');
     } finally { if (!signal?.aborted) setLoading(false); }
-  }, [roomId, role]);
+  }, [roomId]);
   useEffect(() => {
     const controller = new AbortController();
     const timer = window.setTimeout(() => void load(controller.signal), 0);
     return () => { window.clearTimeout(timer); controller.abort(); };
-  }, [load]);
+  }, [load, revision, role]);
 
   async function operate(action: string, data: Record<string, unknown>) {
     const response = await fetch('/api/operations', { method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -106,6 +108,7 @@ export function RoomContextPanel({ roomId, role, onChanged, presentation = 'acti
   if (error && !context) return <p role="alert">{error} <button type="button" onClick={() => void load()}>Retry</button></p>;
   if (!context) return null;
   const viewerRole = context.viewer_role;
+  const selectedResident = context.residents.find(resident => resident.user_id === selectedResidentId);
   const isManagement = presentation === 'management' || viewerRole === 'owner';
   const activity = partitionRoomActivity(context, manilaToday());
   const filteredCandidates = candidates.filter(person => person.display_name.toLocaleLowerCase().includes(tenantSearch.trim().toLocaleLowerCase()));
@@ -153,7 +156,7 @@ export function RoomContextPanel({ roomId, role, onChanged, presentation = 'acti
     {error && <p role="alert">{error} <button type="button" onClick={() => void load()}>Retry</button></p>}
     {message && <p role="status">{message}</p>}
     {selectedResident && viewerRole === 'owner' ? <section className="room-context__profile" aria-label="Tenant profile">
-      <button className="room-context__back" type="button" onClick={() => setSelectedResident(null)}>← Room details</button>
+      <button className="room-context__back" type="button" onClick={() => setSelectedResidentId(null)}>← Room details</button>
       <div className="room-context__person"><ProfilePhoto key={selectedResident.user_id} className="room-context__avatar" userId={selectedResident.user_id} fallback={initials(selectedResident.display_name)} /><div><h4>{selectedResident.display_name}</h4><small>{status(selectedResident.status)}</small></div></div>
       <dl className="room-context__details"><div><dt>Email</dt><dd>{text(selectedResident.email)}</dd></div><div><dt>Phone</dt><dd>{text(selectedResident.phone)}</dd></div>
         <div><dt>Gender</dt><dd>{genderLabel(selectedResident.gender)}</dd></div><div><dt>Emergency contact</dt><dd>{text(selectedResident.emergency_contact)}</dd></div><div><dt>Room</dt><dd>{displayRoomNumber ?? context.room.room_number}</dd></div><div><dt>Status</dt><dd>{status(selectedResident.status)}</dd></div></dl>
@@ -161,7 +164,7 @@ export function RoomContextPanel({ roomId, role, onChanged, presentation = 'acti
       {isManagement && <div className="room-record-summary"><div><h3>Room {displayRoomNumber ?? context.room.room_number}</h3><span className={`room-occupancy room-occupancy--${context.residents.length >= context.room.capacity ? 'full' : context.residents.length ? 'partial' : 'available'}`}>{context.room.availability !== 'available' ? status(context.room.availability) : context.residents.length >= context.room.capacity ? 'Fully Occupied' : context.residents.length ? 'Partially Occupied' : 'Available'}</span></div><p>{context.room.floor_label}</p><dl><div><dt>Room policy</dt><dd>{context.room.gender_policy === 'male' ? 'Boys only' : context.room.gender_policy === 'female' ? 'Girls only' : 'Unrestricted'}</dd></div><div><dt>Capacity</dt><dd>{context.room.capacity} slots</dd></div><div><dt>Occupancy</dt><dd>{context.residents.length} / {context.room.capacity}</dd></div><div><dt>Monthly Rent</dt><dd>{context.room.monthly_rent == null ? 'Not set' : new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP' }).format(context.room.monthly_rent)}</dd></div><div><dt>Available Slots</dt><dd>{Math.max(0,context.room.capacity-context.residents.length)}</dd></div></dl></div>}
       <div className="room-context__section room-context__residents"><div className="room-context__section-head"><h4>{isManagement ? `Assigned Tenants (${context.residents.length})` : 'Assigned Tenants'}{!isManagement && <small>{context.residents.length}/{context.room.capacity}</small>}</h4></div>
         {context.residents.length ? <div className="room-context__people">{context.residents.map(resident => viewerRole === 'owner'
-          ? <button className="room-context__person" key={resident.user_id} type="button" onClick={() => setSelectedResident(resident)}><ProfilePhoto key={resident.user_id} className="room-context__avatar" userId={resident.user_id} fallback={initials(resident.display_name)} /><span><strong>{resident.display_name}</strong><small>View tenant details</small></span><span aria-hidden="true">›</span></button>
+          ? <button className="room-context__person" key={resident.user_id} type="button" onClick={() => setSelectedResidentId(resident.user_id)}><ProfilePhoto key={resident.user_id} className="room-context__avatar" userId={resident.user_id} fallback={initials(resident.display_name)} /><span><strong>{resident.display_name}</strong><small>View tenant details</small></span><span aria-hidden="true">›</span></button>
           : <div className="room-context__person" key={resident.user_id}><ProfilePhoto key={resident.user_id} className="room-context__avatar" userId={resident.user_id} fallback={initials(resident.display_name)} /><span><strong>{resident.display_name}</strong><small>{text(resident.phone)}</small></span></div>)}</div>
           : isManagement && context.room.availability === 'available' ? <div className="room-vacant-state"><span className="room-vacant-state__icon"><Icon name="users" width={30} height={30} /></span><strong>No Tenants Assigned</strong><p>This room is available for tenant assignment.</p>{viewerRole === 'owner' && <button className="button button--secondary" type="button" onClick={() => void openAssign()}>Assign Tenant</button>}</div>
           : <p className="room-context__empty">No tenants are assigned to this room.</p>}

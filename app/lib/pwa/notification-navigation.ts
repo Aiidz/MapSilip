@@ -8,5 +8,9 @@ const allowed: Record<'owner' | 'caretaker' | 'tenant', readonly string[]> = {
   tenant: ['/tenant', '/tenant/details', '/tenant/maintenance', '/tenant/payments', '/tenant/visitors', '/tenant/concerns', '/tenant/notifications'],
 };
 export function safeNoticeDestination(value: unknown, role: keyof typeof allowed) {
-  return typeof value === 'string' && allowed[role].includes(value) ? value : null;
+  if (typeof value !== 'string') return null;
+  if (role === 'owner' && value === '/management/rooms?visitors=1') return value;
+  const visitId = value.startsWith('/tenant/visitors?visit=') ? value.slice('/tenant/visitors?visit='.length) : '';
+  if (role === 'tenant' && noticeId.test(visitId)) return value;
+  return allowed[role].includes(value) ? value : null;
 }

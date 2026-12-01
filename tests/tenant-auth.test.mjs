@@ -59,13 +59,14 @@ test('tenant sign-in verifies Auth identity and requires a linked database profi
   assert.match(route, /tenantSignIn/);
 });
 
-test('tenant sign-out is same-origin, server-side, global, and unavailable by default', () => {
+test('tenant sign-out is same-origin, server-side, current-session only, and unavailable by default', () => {
   const activation = readFileSync('app/lib/backend/tenant-activation.ts', 'utf8');
   const signout = readFileSync('app/api/tenant/auth/signout/route.ts', 'utf8');
   assert.match(activation, /MAPSILIP_TENANT_AUTH_ENABLED === 'true'/);
   assert.match(signout, /assertTenantAuthEnabled/);
   assert.match(signout, /assertRequestOrigin/);
-  assert.match(signout, /auth\.signOut\(\{ scope: 'global' \}\)/);
+  assert.match(signout, /auth\.signOut\(\{ scope: 'local' \}\)/);
+  assert.match(signout, /await revokePushForCurrentDevice\(\)/);
 });
 
 test('shared password recovery uses Supabase Auth and only allows fixed local callback paths', () => {

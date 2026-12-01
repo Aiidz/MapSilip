@@ -14,7 +14,7 @@ import { ResponsiveOverlay } from './ResponsiveOverlay';
 export function PwaOnboarding({ open, onClose, onInstall, ios, nativeInstall, standalone, updateAvailable, onUpdate, pushEnabled, mode = 'settings', mobile = null, userId = '', installMessage = '', installing = false, onContinue }: {
   pushEnabled: boolean; open: boolean; onClose: () => void; onInstall: () => void; ios: boolean;
   nativeInstall: boolean; standalone: boolean; updateAvailable: boolean; onUpdate: () => void;
-  onContinue?: (decision: 'enabled' | 'later') => void; mode?: 'contact' | 'profile' | 'invite' | 'settings' | 'notifications'; mobile?: boolean | null; userId?: string; installMessage?: string; installing?: boolean;
+  onContinue?: (decision: 'enabled' | 'later' | 'never') => void; mode?: 'contact' | 'profile' | 'invite' | 'settings' | 'notifications'; mobile?: boolean | null; userId?: string; installMessage?: string; installing?: boolean;
 }) {
   const [photoSaved, setPhotoSaved] = useState(false);
   const [photoBusy, setPhotoBusy] = useState(false);
@@ -53,11 +53,11 @@ export function PwaOnboarding({ open, onClose, onInstall, ios, nativeInstall, st
             </div> : <>
               {ios && !standalone && <ol className="install-instructions"><li><span>1</span><div>Tap <strong>Share</strong> in Safari.</div></li><li><span>2</span><div>Select <strong>Add to Home Screen</strong>.</div></li><li><span>3</span><div>Tap <strong>Add</strong>, then open MapSilip.</div></li></ol>}
               {standalone ? <><p role="status">MapSilip is installed on this device.</p><button type="button" className="button button--primary" onClick={() => onContinue?.('enabled')}>Continue<Icon name="chevron" /></button></>
-                : nativeInstall || installing ? <button type="button" className="button button--primary" disabled={installing} onClick={onInstall}>{installing ? 'Installing…' : 'Install MapSilip'}<Icon name="download" /></button>
-                : !ios && <p className="setup-reassurance">Choose Install app or Add to Home Screen in your browser menu.</p>}
+                : <button type="button" className="button button--primary" disabled={installing} onClick={onInstall}>{installing ? 'Installing…' : nativeInstall ? 'Install MapSilip' : 'How to install'}<Icon name="download" /></button>}
               {installMessage && <p className="setup-reassurance" role="status">{installMessage}</p>}
             </>}
             {!(profile && photoSaved) && <button type="button" disabled={busy} className="setup-later" onClick={() => onContinue?.('later')}>Not now<Icon name="chevron" /></button>}
+            {(notifications || mode === 'invite') && <button type="button" disabled={busy} className="setup-later" onClick={() => onContinue?.('never')}>Don’t ask again on this device</button>}
             </div>
           </div>
         </div>

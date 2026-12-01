@@ -1,5 +1,6 @@
 'use client';
 
+import { useAccountRevision } from './useAccountRevision';
 import { CloseIcon } from "./CloseIcon";
 import { DataSkeleton } from './DataSkeleton';
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
@@ -30,6 +31,7 @@ function formatDateTime(value: unknown) {
 }
 
 export function ManagementConcernsWorkspace({ initialTenantId, concernId }: { initialTenantId?: string; concernId?: string }) {
+  const revision = useAccountRevision();
   const [rows, setRows] = useState<Row[]>([]);
   const [selected, setSelected] = useState<Row | null>(null);
   const [search, setSearch] = useState('');
@@ -67,7 +69,7 @@ export function ManagementConcernsWorkspace({ initialTenantId, concernId }: { in
     finally { if (request.isCurrent()) setLoading(false); }
   }, [initialTenantId, concernId, search, status, page]);
 
-  useEffect(() => { const activeRequests = requests.current; const timer = window.setTimeout(() => void load(), 120); return () => { window.clearTimeout(timer); activeRequests.cancel(); }; }, [load]);
+  useEffect(() => { const activeRequests = requests.current; const timer = window.setTimeout(() => void load(), 120); return () => { window.clearTimeout(timer); activeRequests.cancel(); }; }, [load, revision]);
 
   useEffect(() => {
     const controller = new AbortController();

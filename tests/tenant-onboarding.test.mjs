@@ -206,7 +206,7 @@ test('building map reads live room and maintenance records without changing onbo
   const rooms = read('app/components/RoomManagementWorkspace.tsx');
   const building = read('app/components/BuildingMapWorkspace.tsx');
 
-  assert.match(rooms, /BuildingMapWorkspace role="owner"/);
+  assert.match(rooms, /<ManagementBuildingMap onRecordsChanged=/);
   assert.match(building, /readAll<BuildingRoom>\('rooms'\)/);
   assert.match(building, /readAll<BuildingIssue>\('maintenance'\)/);
   assert.match(building, /summarizeRoomIssues\(rooms, issues\)/);

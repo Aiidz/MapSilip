@@ -77,7 +77,7 @@ test('first-login Auth gateway uses current_password, global sign-out, and fresh
   assert.deepEqual(clients[1].state.cookieInput, []);
 });
 
-test('staff sign-out buffers global session cookie deletions for the server response', async () => {
+test('staff sign-out buffers current session cookie deletions for the server response', async () => {
   const { factory, clients } = factoryFixture();
   const gateway = createSupabaseAuthGateway([{ name: 'sb-auth.0', value: 'admitted-cookie' }], factory);
   const result = await gateway.signOutCurrent();
@@ -85,5 +85,5 @@ test('staff sign-out buffers global session cookie deletions for the server resp
   assert.deepEqual(result.cookies.map(({ name, value, options }) => ({ name, value, options })), [
     { name: 'sb-auth.0', value: '', options: { path: '/', maxAge: 0 } },
   ]);
-  assert.deepEqual(clients[0].state.signouts, [{ scope: 'global' }]);
+  assert.deepEqual(clients[0].state.signouts, [{ scope: 'local' }]);
 });

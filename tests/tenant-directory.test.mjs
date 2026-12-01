@@ -44,9 +44,9 @@ test('room tenant details load payment and concern history scoped to the selecte
   assert.match(roomManagement, /Personal Information/);
   assert.match(roomManagement, /Payment History/);
   assert.match(roomManagement, /Concerns &amp; Suggestions/);
-  assert.match(roomManagement, /Slot \$\{slotOf\(row\.user_id\)\}/);
   assert.match(roomManagement, /filter==='rooms' \? row\.room_number : row\.display_name/);
-  assert.doesNotMatch(roomManagement, /Room \$\{value\(roomOf\(row\.user_id\)\?\.room_number\)\}/);
+  assert.match(roomManagement, /const roomLabel = roomNumber \? `Room \$\{roomNumber\}` : 'Awaiting room assignment'/);
+  assert.match(roomManagement, /roomA\.localeCompare\(roomB, undefined, \{ numeric: true \}\)/);
   assert.match(roomManagement, /if \(filter==='rooms'\).*setFilter\('all'\).*setView\('tenants'\)/);
 });
 

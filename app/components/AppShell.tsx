@@ -9,6 +9,7 @@ import { PwaManager } from "./PwaManager";
 import { SidebarProfileCard } from "./SidebarProfileCard";
 import { Icon, type IconName } from "./Icon";
 import { ThemeToggle } from "./ThemeToggle";
+import { ManagementBuildingMapProvider } from "./ManagementBuildingMap";
 import { ManagementToolbar } from "./ManagementToolbar";
 import { ToolbarPopovers } from "./ToolbarPopovers";
 
@@ -30,10 +31,10 @@ const navigation: Record<Area, NavItem[]> = {
     { label: "Dashboard", mobileLabel: "Overview", href: "/management", icon: "dashboard", exact: true },
     { label: "Room Management", mobileLabel: "Rooms", href: "/management/rooms", icon: "map" },
     { label: "Maintenance Map", href: "/management/maintenance", icon: "thermometer" },
+    { label: "Visitors", href: "/management/visitors", icon: "calendar" },
     { label: "Payment Record", mobileLabel: "Payments", href: "/management/payments", icon: "receipt" },
     { label: "Concerns & Suggestions", mobileLabel: "Concerns", href: "/management/concerns", icon: "sparkles" },
     { label: "Notifications", href: "/management/notifications", icon: "bell" },
-    { label: "Visitors", href: "/management/visitors", icon: "calendar" },
     { label: "More", href: "/management/more", icon: "more" },
   ],
   caretaker: [
@@ -48,6 +49,7 @@ const managementMobileNavigation = [
   "/management",
   "/management/rooms",
   "/management/maintenance",
+  "/management/visitors",
   "/management/payments",
   "/management/more",
 ];
@@ -96,6 +98,19 @@ function TenantToolbar({ authEnabled }: { authEnabled: boolean }) {
     <ThemeToggle />
     <ToolbarPopovers area="tenant" tenantAuthEnabled={authEnabled} />
   </div>;
+}
+
+const mapPages = new Set(['/management/rooms', '/management/maintenance', '/management/visitors']);
+
+function switchesMapPage(from: string, to: string) {
+  return from !== to && mapPages.has(from) && mapPages.has(to);
+}
+
+function portalScrollContainer(content: HTMLElement) {
+  const main = content.closest('main');
+  return main && /^(auto|scroll)$/.test(getComputedStyle(main).overflowY)
+    ? main
+    : document.scrollingElement;
 }
 
 function NavLinks({ area, mobile = false, collapsed = false }: { area: Area; mobile?: boolean; collapsed?: boolean }) {
@@ -151,10 +166,24 @@ function NavLinks({ area, mobile = false, collapsed = false }: { area: Area; mob
       <span ref={highlightRef} className="nav-active-highlight" aria-hidden="true" />
       {items.map((item) => {
         const active = isNavigationItemActive(pathname, item.href, item.exact);
+        const mapSwitch = switchesMapPage(pathname, item.href);
         return (
           <Link
             key={item.href}
             href={item.href}
+            prefetch={mapSwitch ? true : undefined}
+            scroll={mapSwitch ? false : undefined}
+            onNavigate={() => {
+              if (!mapSwitch) return;
+              const content = document.querySelector<HTMLElement>('.portal-page-content');
+              const scroller = content && portalScrollContainer(content);
+              if (content && scroller) {
+                // Reserve the visible scroll range while the destination streams in.
+                content.dataset.mapScrollTo = item.href;
+                content.dataset.mapScrollTop = String(scroller.scrollTop);
+                content.style.minHeight = Math.min(content.offsetHeight, scroller.scrollTop + scroller.clientHeight) + 'px';
+              }
+            }}
             className={`nav-link${active ? " nav-link--active" : ""}`}
             aria-current={active ? "page" : undefined}
             title={collapsed ? item.label : undefined}
@@ -225,7 +254,60 @@ function PortalPageContent({ pathname, children }: { pathname: string; children:
 
   useLayoutEffect(() => {
     if (previousPath.current === pathname) return;
+    const mapSwitch = switchesMapPage(previousPath.current, pathname);
     previousPath.current = pathname;
+    const content = element.current;
+    const capturedTop = content?.dataset.mapScrollTo === pathname ? Number(content.dataset.mapScrollTop) : undefined;
+    if (content) {
+      delete content.dataset.mapScrollTo;
+      delete content.dataset.mapScrollTop;
+    }
+    if (!mapSwitch && content) {
+      content.style.minHeight = '';
+      // The portal scrolls inside a persistent main element across route changes.
+      portalScrollContainer(content)?.scrollTo({ top: 0, behavior: 'instant' });
+    }
+    if (mapSwitch && content) {
+      let pendingTop = capturedTop;
+      const release = () => {
+        const scroller = portalScrollContainer(content);
+        if (!scroller) return;
+        const height = content.style.minHeight;
+        if (!height && pendingTop === undefined) return;
+        const top = pendingTop ?? scroller.scrollTop;
+        content.style.minHeight = '';
+        const fits = scroller.scrollHeight - scroller.clientHeight >= top;
+        if (!fits && height) {
+          content.style.minHeight = height;
+        }
+        if (scroller.scrollTop !== top) scroller.scrollTo({ top, behavior: 'instant' });
+        if (fits) pendingTop = undefined;
+      };
+      release();
+      const observer = new MutationObserver(release);
+      observer.observe(content, { childList: true, subtree: true });
+      const scroller = portalScrollContainer(content);
+      const scrollEvents = scroller === document.scrollingElement ? window : scroller;
+      const cancelRestore = () => {
+        pendingTop = undefined;
+        content.style.minHeight = '';
+        observer.disconnect();
+      };
+      scroller?.addEventListener('wheel', cancelRestore, { passive: true });
+      scroller?.addEventListener('touchstart', cancelRestore, { passive: true });
+      scroller?.addEventListener('pointerdown', cancelRestore, { passive: true });
+      scrollEvents?.addEventListener('scroll', release, { passive: true });
+      const animation = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? undefined :
+        content.animate?.([{ opacity: .78 }, { opacity: 1 }], { duration: 180, easing: 'ease-out' });
+      return () => {
+        observer.disconnect();
+        scroller?.removeEventListener('wheel', cancelRestore);
+        scroller?.removeEventListener('touchstart', cancelRestore);
+        scroller?.removeEventListener('pointerdown', cancelRestore);
+        scrollEvents?.removeEventListener('scroll', release);
+        animation?.cancel();
+      };
+    }
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     // Keep the page mounted and fixed sheets anchored to the viewport.
     const node = element.current;
@@ -252,6 +334,7 @@ export function AppShell(
   const pathname = usePathname();
   const mainRef = useRef<HTMLElement>(null);
   const headerRef = useRef<HTMLElement>(null);
+  const headerScope = mapPages.has(pathname) ? 'management-maps' : pathname;
 
   useEffect(() => {
     const main = mainRef.current;
@@ -282,7 +365,7 @@ export function AppShell(
       header.removeEventListener('focusin', reveal);
       mobile.removeEventListener('change', reveal);
     };
-  }, [pathname]);
+  }, [headerScope]);
 
   return (
     <div className={`app-shell app-shell--${area}`}>
@@ -300,7 +383,9 @@ export function AppShell(
         {isTenant && <TenantToolbar authEnabled={tenantAuthEnabled} />}
         <div className="content-wrap">
           {!isTenant && <ManagementToolbar area={area} staffAuthEnabled={staffAuthEnabled} />}
-          <PortalPageContent pathname={pathname}>{children}</PortalPageContent>
+          <PortalPageContent pathname={pathname}>
+            {area === "management" ? <ManagementBuildingMapProvider active={mapPages.has(pathname)}>{children}</ManagementBuildingMapProvider> : children}
+          </PortalPageContent>
           <footer className="page-footer">
             <span>MapSilip</span>
           </footer>

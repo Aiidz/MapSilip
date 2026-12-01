@@ -2,10 +2,9 @@
 
 import dynamic from 'next/dynamic';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { canInviteInstall, dismissInstall, readDismissal } from '../lib/pwa/install';
 import { getInstallPrompt, takeInstallPrompt, type InstallPromptEvent } from '../lib/pwa/install-prompt';
 import { readDecision, saveDecision, setupStage } from '../lib/pwa/onboarding';
-import { isMobileNotificationDevice } from '../lib/pwa/foreground';
+import { isMobileNotificationDevice, readForegroundEnabled } from '../lib/pwa/foreground';
 
 const subscribeToDevice = () => () => {};
 const deviceSnapshot = () => isMobileNotificationDevice(navigator);
@@ -29,7 +28,7 @@ export function PwaManager({ userId, tenant, pushEnabled = false }: { userId: st
   const deferred = useRef<InstallPromptEvent | null>(null);
   const dismissed = useRef(false);
   const notificationScope = useRef('');
-  const installEligible = useRef(false);
+  const deferredSteps = useRef(new Set<string>());
   const advanceSetup = useRef<() => void>(() => {});
   const [installing, setInstalling] = useState(false);
   const installPending = useRef(false);
@@ -43,6 +42,7 @@ export function PwaManager({ userId, tenant, pushEnabled = false }: { userId: st
     let active = true;
     let unregisterUpdate: (() => void) | undefined;
     dismissed.current = false;
+    deferredSteps.current.clear();
     let photoChecked = Boolean(readDecision(`profile:${userId}`));
     let photoUnavailable = false;
     let contactChecked = !tenant || Boolean(readDecision(`contact:${userId}`));
@@ -51,29 +51,36 @@ export function PwaManager({ userId, tenant, pushEnabled = false }: { userId: st
     const photoRequest = new AbortController();
     deferred.current = getInstallPrompt();
     setNativeInstall(Boolean(deferred.current));
-    const compact = window.matchMedia('(max-width: 767px)');
     const display = window.matchMedia('(display-mode: standalone)');
-    const coarse = window.matchMedia('(pointer: coarse)');
     const ua = navigator.userAgent;
     const isIos = /iPhone|iPad|iPod/i.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
-    const tablet = /iPad|Tablet/i.test(ua) || (/Android/.test(ua) && !/Mobile/.test(ua)) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+    const granted = typeof Notification !== 'undefined' && Notification.permission === 'granted';
+    const checkEnrollment = granted && isMobileNotificationDevice(navigator) && pushEnabled;
+    let enrollmentChecked = !checkEnrollment;
+    let alertsEnabled = false;
+    if (granted && !isMobileNotificationDevice(navigator)) {
+      try { alertsEnabled = readForegroundEnabled(window.localStorage, userId); } catch { /* Storage is optional. */ }
+    }
+    if (checkEnrollment) {
+      void fetch('/api/push/subscription', { cache: 'no-store', signal: photoRequest.signal })
+        .then(async response => { if (response.ok) alertsEnabled = (await response.json()).enrolled === true; })
+        .catch(() => {})
+        .finally(() => { enrollmentChecked = true; updateEligibility(); });
+    }
     function updateEligibility() {
       if (!active) return;
       const installed = installationConfirmed || display.matches || Boolean((navigator as Navigator & { standalone?: boolean }).standalone);
-      setStandalone(installed);
+
       setIos(isIos);
-      let until = 0;
-      try { until = readDismissal(window.localStorage, userId, Date.now()); } catch { /* Storage unavailable: session fallback. */ }
-      const eligible = canInviteInstall({ authenticated: true, width: compact.matches ? window.innerWidth : 768,
-        mobile: /iPhone|iPod|Android.*Mobile/i.test(ua), coarse: coarse.matches, tablet,
-        standalone: installed, dismissedUntil: until, now: Date.now() });
-      notificationScope.current = `notifications:${userId}:${installed ? 'app' : 'browser'}`;
-      installEligible.current = (eligible && isIos) || (!installed && until <= Date.now() && Boolean(deferred.current))
-        || (!installed && currentStage.current === 'invite' && !readDecision(`install:${userId}`));
-      if (manualOpen.current || dismissed.current || !photoChecked || !contactChecked) return;
-      const stage = setupStage({ contactNeeded: tenant && contactNeeded && !readDecision(`contact:${userId}`), photoDone: photoUnavailable || Boolean(readDecision(`profile:${userId}`)), notificationDone: Boolean(readDecision(notificationScope.current)),
-        installDone: Boolean(readDecision(`install:${userId}`)),
-        standalone: installed, installEligible: installEligible.current });
+      notificationScope.current = 'device:notification-reminder';
+      if (installed && readDecision('device:install-reminder') !== 'done') saveDecision('device:install-reminder', 'done');
+      const installChoice = readDecision('device:install-reminder');
+      const knownInstalled = installed || (installChoice === 'done' && !deferred.current);
+      setStandalone(knownInstalled);
+      if (manualOpen.current || dismissed.current || !photoChecked || !contactChecked || !enrollmentChecked) return;
+      const stage = setupStage({ contactNeeded: tenant && contactNeeded && !readDecision(`contact:${userId}`), photoDone: photoUnavailable || Boolean(readDecision(`profile:${userId}`)), notificationDone: deferredSteps.current.has('notifications') || readDecision(notificationScope.current) === 'never' || alertsEnabled,
+        installDone: deferredSteps.current.has('invite') || installChoice === 'never',
+        standalone: knownInstalled, installEligible: true });
       if (!stage) { dismissed.current = true; setOpen(false); }
       else { currentStage.current = stage; setMode(stage); setHasOpened(true); setOpen(true); }
     }
@@ -111,7 +118,7 @@ export function PwaManager({ userId, tenant, pushEnabled = false }: { userId: st
     function installed() {
       installationConfirmed = true;
       deferred.current = null; setNativeInstall(false); setStandalone(true);
-      saveDecision(`install:${userId}`, 'done');
+      saveDecision('device:install-reminder', 'done');
       setInstallMessage('');
       if (!manualOpen.current && currentStage.current === 'invite') updateEligibility();
     }
@@ -120,7 +127,6 @@ export function PwaManager({ userId, tenant, pushEnabled = false }: { userId: st
     window.addEventListener('beforeinstallprompt', beforeInstall);
     window.addEventListener('appinstalled', installed);
     document.addEventListener('visibilitychange', visible);
-    compact.addEventListener('change', updateEligibility);
     display.addEventListener('change', updateEligibility);
     updateEligibility();
     if ('serviceWorker' in navigator && window.isSecureContext) {
@@ -145,10 +151,9 @@ export function PwaManager({ userId, tenant, pushEnabled = false }: { userId: st
       window.removeEventListener('beforeinstallprompt', beforeInstall);
       window.removeEventListener('appinstalled', installed);
       document.removeEventListener('visibilitychange', visible);
-      compact.removeEventListener('change', updateEligibility);
       display.removeEventListener('change', updateEligibility);
     };
-  }, [userId, tenant, openSettings]);
+  }, [userId, tenant, openSettings, pushEnabled]);
 
   function close() {
     dismissed.current = true;
@@ -156,19 +161,18 @@ export function PwaManager({ userId, tenant, pushEnabled = false }: { userId: st
     if (mode !== 'settings') {
       if (tenant && !readDecision(`contact:${userId}`)) saveDecision(`contact:${userId}`, 'later');
       if (!readDecision(`profile:${userId}`)) saveDecision(`profile:${userId}`, 'later');
-      if (!readDecision(`install:${userId}`)) saveDecision(`install:${userId}`, 'later');
-      if (!readDecision(notificationScope.current)) saveDecision(notificationScope.current, 'later');
     }
     manualOpen.current = false;
     setOpen(false);
   }
-  function continueSetup(decision: 'enabled' | 'later') {
+  function continueSetup(decision: 'enabled' | 'later' | 'never') {
     const stage = currentStage.current;
     if (stage === 'settings') return;
-    const scope = stage === 'contact' ? `contact:${userId}` : stage === 'profile' ? `profile:${userId}` : stage === 'invite' ? `install:${userId}` : notificationScope.current;
-    saveDecision(scope, decision);
-    if (stage === 'invite' && decision === 'later') {
-      try { dismissInstall(window.localStorage, userId, Date.now()); } catch { /* Session decision remains available. */ }
+    if (stage === 'invite' || stage === 'notifications') {
+      deferredSteps.current.add(stage);
+      if (decision !== 'later') saveDecision(stage === 'invite' ? 'device:install-reminder' : notificationScope.current, decision);
+    } else {
+      saveDecision(`${stage}:${userId}`, decision);
     }
     advanceSetup.current();
   }
@@ -191,7 +195,7 @@ export function PwaManager({ userId, tenant, pushEnabled = false }: { userId: st
         ? 'In Safari, tap Share, then Add to Home Screen.'
         : 'Choose Install app or Add to Home screen from your browser menu.');
       if (choice.outcome === 'accepted' && !manualOpen.current) {
-        saveDecision(`install:${userId}`, 'done');
+        deferredSteps.current.add('invite');
         advanceSetup.current();
       }
     } catch { setInstallMessage('The install prompt could not open. Use your browser’s install menu or try again later.'); }

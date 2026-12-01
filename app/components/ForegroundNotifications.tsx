@@ -8,6 +8,8 @@ export function ForegroundNotifications({ userId, mobile }: { userId: string; mo
   useEffect(() => {
     let alive = true;
     let connection = 0;
+    let latestId: string | null | undefined;
+    let received = 0;
     let stream: EventSource | undefined;
     let audio: AudioContext | undefined;
     let lastChime = -Infinity;
@@ -77,14 +79,29 @@ export function ForegroundNotifications({ userId, mobile }: { userId: string; mo
         let row: unknown;
         try { row = JSON.parse(event.data); } catch { return; }
         if (!accept(row)) return;
+        received++;
+        latestId = (row as { id: string }).id;
         window.dispatchEvent(new CustomEvent(foregroundNotificationReceivedEvent, {
           detail: (row as { kind?: string }).kind,
         }));
         window.dispatchEvent(new Event('mapsilip-notifications-updated'));
         void showDesktopAlert(String((row as { id: string }).id), playSound());
       });
-      stream.addEventListener('ready', () => {
-        if (alive && generation === connection) window.dispatchEvent(new Event('mapsilip-notifications-updated'));
+      stream.addEventListener('ready', async () => {
+        if (!alive || generation !== connection) return;
+        window.dispatchEvent(new Event('mapsilip-notifications-updated'));
+        const before = received;
+        try {
+          const response = await fetch('/api/operations?resource=notifications&pageSize=1', { cache: 'no-store' });
+          if (!response.ok) return;
+          const { rows } = await response.json();
+          if (!alive || generation !== connection || before !== received || !Array.isArray(rows)) return;
+          const newest = rows[0]?.id ?? null;
+          if (latestId !== undefined && newest !== latestId) {
+            window.dispatchEvent(new Event(foregroundNotificationReceivedEvent));
+          }
+          latestId = newest;
+        } catch { /* Live delivery continues when the catch-up read is unavailable. */ }
       });
     }
     function settingsChanged() {

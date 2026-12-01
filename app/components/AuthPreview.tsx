@@ -5,7 +5,9 @@ import Image from "next/image";
 import { useState } from "react";
 import { FirstLoginForm, LoginForm } from "./StaffAuthForms";
 import { TenantRecoveryForm, TenantResetForm } from "./TenantPasswordForms";
-import { AccountRequestForm } from "./AccountRequestForm";
+import dynamic from "next/dynamic";
+
+const AccountRequestForm = dynamic(() => import("./AccountRequestForm").then(module => module.AccountRequestForm));
 
 export function AuthPreview({ request = false, firstLogin = false, recovery = false, reset = false, refineLogin = false, refineAuth = false }: {
   request?: boolean; firstLogin?: boolean; recovery?: boolean; reset?: boolean; refineLogin?: boolean; refineAuth?: boolean;
@@ -45,6 +47,7 @@ export function AuthPreview({ request = false, firstLogin = false, recovery = fa
             <Image
               src="/matheas-real-logo.png"
               alt="Mathea's Dormitory"
+              sizes="(max-width: 699px) 170px, 215px"
               width={640}
               height={640}
               className="auth-dorm-badge__img"

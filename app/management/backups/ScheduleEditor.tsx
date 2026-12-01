@@ -14,24 +14,30 @@ const months = Array.from({ length: 12 }, (_, index) => new Intl.DateTimeFormat(
 export function ScheduleEditor({ settings, enabled }: { settings?: Settings; enabled: boolean }) {
   const [frequency, setFrequency] = useState<Frequency>(settings?.frequency ?? 'monthly');
   return <form className={styles.editor} method="post" action="/api/backups/jobs?action=schedule&from=settings">
-    <fieldset className={styles.segments}>
+    <fieldset className={styles.segmentField}>
       <legend>Frequency</legend>
+      <div className={styles.segments}>
       {frequencies.map(option => <label key={option}>
         <input type="radio" name="frequency" value={option} checked={frequency === option}
           onChange={() => setFrequency(option)} /><span>{option}</span>
       </label>)}
+      </div>
     </fieldset>
-    {frequency === 'weekly' && <fieldset className={styles.segments}>
+    {frequency === 'weekly' && <fieldset className={styles.segmentField}>
       <legend>Day of week</legend>
+      <div className={`${styles.segments} ${styles.weekdays}`}>
       {weekdays.map((day, index) => <label key={day}>
         <input type="radio" name="weekday" value={index} defaultChecked={index === (settings?.weekday ?? 1)} /><span>{day}</span>
       </label>)}
+      </div>
     </fieldset>}
-    {frequency === 'yearly' && <fieldset className={`${styles.segments} ${styles.months}`}>
+    {frequency === 'yearly' && <fieldset className={styles.segmentField}>
       <legend>Month</legend>
+      <div className={`${styles.segments} ${styles.months}`}>
       {months.map((month, index) => <label key={month}>
         <input type="radio" name="year_month" value={index + 1} defaultChecked={index + 1 === (settings?.year_month ?? 1)} /><span>{month}</span>
       </label>)}
+      </div>
     </fieldset>}
     <div className={styles.scheduleFields}>
       {frequency !== 'weekly' && <label>Day of month<input name="month_day" type="number" min={1} max={31}

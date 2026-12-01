@@ -109,7 +109,7 @@ function DormRoof() {
   </g>;
 }
 
-export function DollhouseBuilding(props: BuildingRenderProps & { roofVisible: boolean; occupancy: Map<string, number> | null }) {
+export function DollhouseBuilding(props: BuildingRenderProps & { roofVisible: boolean; occupancy: Map<string, number> | null; visitorCounts?: Map<string, number> }) {
   const [hoveredRoomId, setHoveredRoomId] = useState<string | null>(null);
   const labels=['1st Floor','2nd Floor','3rd Floor'];
   const inspection=labels.includes(props.selectedFloor ?? '');
@@ -143,7 +143,7 @@ export function DollhouseBuilding(props: BuildingRenderProps & { roofVisible: bo
                 </g>
                 <FloorPlate rooms={floor?.rooms ?? []} floorLabel={label} issues={props.issues} selectedRoomId={props.selectedRoomId}
                   selectedSlotIndex={selected ? props.selectedSlotIndex : null} heatmap={props.heatmap} onSelectRoom={inspection ? props.onSelectRoom : ()=>props.onSelectFloor(label)}
-                  onSelectRoomSpace={selected ? props.onSelectRoomSpace : undefined} roof={props.roofVisible} occupancy={props.occupancy} showRoomLabels={selected} overview={!inspection} />
+                  onSelectRoomSpace={selected ? props.onSelectRoomSpace : undefined} roof={props.roofVisible} occupancy={props.occupancy} visitorCounts={props.visitorCounts} showRoomLabels={selected} overview={!inspection} />
                 {!inspection && <g>
                   <polygon data-dollhouse-side-wall={label} points={poly([[8.7,2.5],[8.7,4.45],[8.7,4.45,sideWallHeight],[8.7,2.5,sideWallHeight]])} fill="#20384b" />
                   <polygon points={poly([[8.7,2.5,-12],[8.7,4.45,-12],[8.7,4.45],[8.7,2.5]])} fill="#9b4742" />
@@ -155,6 +155,7 @@ export function DollhouseBuilding(props: BuildingRenderProps & { roofVisible: bo
             {!inspection && index > 0 && <g data-floor-label={label} role="button" tabIndex={0} aria-label={`Inspect ${label}`} className="dollhouse-floor-control"
               onClick={()=>props.onSelectFloor(label)} onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();props.onSelectFloor(label);}}}>
               <rect x={inspection?890:1060} y={index===0?315:260} width="125" height={index===0?47:35} rx="6" />
+              {props.visitorCounts && <text className="maintenance-floor-summary" x="1060" y="311">{(floor?.rooms ?? []).reduce((total, room) => total + (props.visitorCounts?.get(room.id) ?? 0), 0)} scheduled</text>}
               <text x={inspection?902:1072} y={index===0?334:283}>{label}</text>
             </g>}
           </g>;

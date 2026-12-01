@@ -1,5 +1,6 @@
 'use client';
 
+import { useAccountRevision } from './useAccountRevision';
 import { CloseIcon } from "./CloseIcon";
 
 import { MapLoading } from './MapLoading';
@@ -19,11 +20,16 @@ const serverSnapshot = () => false;
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type PointerEvent } from 'react';
 import { Icon } from './Icon';
+import { CalendarDateInput } from './CalendarDateInput';
 import { DollhouseBuilding } from './DollhouseBuilding';
 import { RoomVignette } from './IsometricBuilding';
 import { groupRoomsByFloor, modelFloors, mapRoomSlots, roomSlotIndex, roomDisplayNumber, summarizeRoomIssues } from '../lib/building-map.mjs';
 import { pinchView } from '../lib/map-gestures.mjs';
 import type { BuildingIssue, BuildingRoom } from '../lib/building-map.mjs';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { useVisitSchedule } from './useVisitSchedule';
+import { visitPhase, visitTime } from '../lib/visit-schedule';
 import { RoomContextPanel } from './RoomContextPanel';
 
 type Assignment = { room_id: string; ended_on: string | null };
@@ -56,30 +62,47 @@ function svgPointFromClient(svg: SVGSVGElement, x: number, y: number) {
   }
 }
 
-export function BuildingMapWorkspace({ role, mode = 'rooms', onOpenRoomRecord, onViewRequests, roomRecords, assignmentRecords, recordsLoading = false, onRecordsChanged, initialSelectedRoomId }: {
+export function BuildingMapWorkspace({ role, mode = 'rooms', onOpenRoomRecord, onViewRequests, visible = true, onRecordsChanged, initialSelectedRoomId, initialSelectedTenantId }: {
   role: Role;
   onViewRequests?: () => void;
-  mode?: 'rooms' | 'maintenance';
+  mode?: 'rooms' | 'maintenance' | 'visitors';
   onOpenRoomRecord?: (room: BuildingRoom) => void;
-  roomRecords?: BuildingRoom[];
-  assignmentRecords?: Assignment[];
-  recordsLoading?: boolean;
+  visible?: boolean;
   onRecordsChanged?: () => Promise<void>;
   initialSelectedRoomId?: string | null;
+  initialSelectedTenantId?: string;
 }) {
-  const [loadedRooms, setRooms] = useState<BuildingRoom[]>([]);
+  const revision = useAccountRevision();
+  const router = useRouter();
+  const visitorLayer = mode === 'visitors';
+  const schedule = useVisitSchedule(visitorLayer && visible);
+  const [visitDateDraft, setVisitDateDraft] = useState<string | null>(null);
+
+  function changeVisitDate(value: string) {
+    setVisitDateDraft(value);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return;
+    const date = new Date(value + 'T00:00:00Z');
+    if (Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== value) return;
+    schedule.setDay(value);
+    setVisitDateDraft(null);
+  }
+  const visitCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const visit of schedule.visits) {
+      if (visit.room) counts.set(visit.room.id, (counts.get(visit.room.id) ?? 0) + 1);
+    }
+    return counts;
+  }, [schedule.visits]);
+  const [rooms, setRooms] = useState<BuildingRoom[]>([]);
   const [issues, setIssues] = useState<BuildingIssue[]>([]);
-  const [loadedAssignments, setAssignments] = useState<Assignment[]>([]);
-  const rooms = roomRecords ?? loadedRooms;
-  const assignments = assignmentRecords ?? loadedAssignments;
-  const hasRoomRecords = roomRecords !== undefined;
-  const hasAssignmentRecords = assignmentRecords !== undefined;
+  const [assignments, setAssignments] = useState<Assignment[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const [selectedFloor, setSelectedFloor] = useState<string | null>(null);
   const [selectedRoomId, setSelectedRoomId] = useState<string | null>(null);
-  const appliedInitialRoomId = useRef<string | null>(null);
+  const [appliedSelection, setAppliedSelection] = useState<string | null>(null);
+  const [focusedTenantId, setFocusedTenantId] = useState<string>();
   const [selectedSlotIndex, setSelectedSlotIndex] = useState<number | null>(null);
   const [zoom, setZoom] = useState(defaultMapZoom);
   const [pan, setPan] = useState({ x: 0, y: 0 });
@@ -93,33 +116,43 @@ export function BuildingMapWorkspace({ role, mode = 'rooms', onOpenRoomRecord, o
   const suppressMapClick = useRef(false);
 
   const load = useCallback(async () => {
-    setLoading(true);
     try {
       const [roomRows, issueRows, assignmentRows] = await Promise.all([
-        hasRoomRecords ? Promise.resolve([]) : readAll<BuildingRoom>('rooms'),
+        readAll<BuildingRoom>('rooms'),
         readAll<BuildingIssue>('maintenance'),
-        role === 'owner' && !hasAssignmentRecords ? readAll<Assignment>('assignments') : Promise.resolve([]),
+        role === 'owner' ? readAll<Assignment>('assignments') : Promise.resolve([]),
       ]);
       setRooms(roomRows);
       setIssues(issueRows);
       setAssignments(assignmentRows);
-      if (initialSelectedRoomId && appliedInitialRoomId.current !== initialSelectedRoomId) {
-        const selectedRoom = roomRows.find(room => room.id === initialSelectedRoomId);
-        if (selectedRoom) {
-          appliedInitialRoomId.current = initialSelectedRoomId;
-          setSelectedFloor(selectedRoom.floor_label);
-          setSelectedRoomId(selectedRoom.id);
-          setSelectedSlotIndex(null);
-          setPan({ x: 0, y: 0 });
-          setZoom(defaultMapZoom);
-        }
-      }
       setError('');
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Building data could not be loaded.');
     } finally { setLoading(false); }
-  }, [role, hasRoomRecords, hasAssignmentRecords, initialSelectedRoomId]);
-  useEffect(() => { const timer = window.setTimeout(() => void load(), 0); return () => window.clearTimeout(timer); }, [load]);
+  }, [role]);
+  useEffect(() => {
+    if (!visible) return;
+    const timer = window.setTimeout(() => void load(), 0);
+    return () => window.clearTimeout(timer);
+  }, [load, revision, visible]);
+
+  const requestedRoomId = initialSelectedRoomId ?? null;
+  const requestedSelection = requestedRoomId ? `${requestedRoomId}:${initialSelectedTenantId ?? ''}` : null;
+  if (requestedSelection !== appliedSelection) {
+    const room = rooms.find(record => record.id === requestedRoomId);
+    if (room) {
+      setAppliedSelection(requestedSelection);
+      setFocusedTenantId(initialSelectedTenantId);
+      setSelectedFloor(room.floor_label);
+      setSelectedRoomId(room.id);
+      setSelectedSlotIndex(null);
+      setPan({ x: 0, y: 0 });
+      setZoom(defaultMapZoom);
+    } else if (requestedRoomId === null) {
+      setAppliedSelection(null);
+      setFocusedTenantId(undefined);
+    }
+  }
 
   const floors = useMemo(() => groupRoomsByFloor(rooms), [rooms]);
   const displayFloors = useMemo(() => modelFloors(floors), [floors]);
@@ -152,6 +185,7 @@ export function BuildingMapWorkspace({ role, mode = 'rooms', onOpenRoomRecord, o
   const mapZoom = Math.max(zoom, minZoom);
 
   function chooseFloor(label: string | null) {
+    setFocusedTenantId(undefined);
     setSelectedFloor(label);
     setSelectedRoomId(null);
     setSelectedSlotIndex(null);
@@ -159,6 +193,7 @@ export function BuildingMapWorkspace({ role, mode = 'rooms', onOpenRoomRecord, o
     setZoom(defaultMapZoom);
   }
   function chooseRoom(room: BuildingRoom) {
+    setFocusedTenantId(undefined);
     if (selectedFloor !== room.floor_label) {
       chooseFloor(room.floor_label);
       setSelectedRoomId(room.id);
@@ -170,6 +205,7 @@ export function BuildingMapWorkspace({ role, mode = 'rooms', onOpenRoomRecord, o
     setZoom(defaultMapZoom);
   }
   function chooseRoomSpace(index: number) {
+    setFocusedTenantId(undefined);
     setPan({ x: 0, y: 0 });
     setZoom(defaultMapZoom);
     setSelectedRoomId(null);
@@ -227,6 +263,7 @@ export function BuildingMapWorkspace({ role, mode = 'rooms', onOpenRoomRecord, o
       return;
     }
     pinchGesture.current = null;
+    if (touch) return;
     svgDrag.current = { pointerId: event.pointerId, x: event.clientX, y: event.clientY, panX: pan.x, panY: pan.y, moved: false };
   }
   function pointerMove(event: PointerEvent<SVGSVGElement>) {
@@ -275,28 +312,44 @@ export function BuildingMapWorkspace({ role, mode = 'rooms', onOpenRoomRecord, o
     if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
   }
 
-  const hasSelection = Boolean(selectedRoom) || selectedSlotIndex !== null;
-  const closeDetails = useCallback(() => { setSelectedRoomId(null); setSelectedSlotIndex(null); }, []);
+  const hasSelection = visible && (Boolean(selectedRoom) || selectedSlotIndex !== null);
+  const closeDetails = useCallback(() => { setSelectedRoomId(null); setSelectedSlotIndex(null); setFocusedTenantId(undefined); }, []);
   useEffect(() => {
     if (!hasSelection || isMobile) return;
     const dismiss = (event: KeyboardEvent) => { if (event.key === 'Escape') closeDetails(); };
     window.addEventListener('keydown', dismiss);
     return () => window.removeEventListener('keydown', dismiss);
   }, [hasSelection, isMobile, closeDetails]);
+  const detailTitle = visitorLayer ? 'Visit schedule' : heatmap ? 'Maintenance Details' : 'Room Details';
+  const floorVisits = schedule.visits.filter(visit => !selectedFloor || visit.room?.floor_label === selectedFloor);
+  function locateRoom(room: BuildingRoom) {
+    chooseFloor(room.floor_label);
+    setSelectedRoomId(room.id);
+  }
+  const roomVisits = schedule.visits.filter(visit => visit.room?.id === selectedRoomId);
   const details = (
       <aside className={`building-experience__sheet${selectedRoom || selectedSlotIndex !== null ? ' is-open' : ''}`} aria-label="Room information">
-        <div className="building-experience__sheet-head"><div><span>{heatmap ? 'Maintenance Details' : 'Room Details'}</span><h3>{selectedRoom ? `Room ${selectedSceneIndex >= 0 ? roomDisplayNumber(selectedRoom.floor_label, selectedSceneIndex) : selectedRoom.room_number}` : selectedSlotIndex !== null ? `Room ${roomDisplayNumber(selectedFloor ?? '', selectedSlotIndex)}` : selectedFloor ?? 'Select a floor'}</h3></div>
+        <div className="building-experience__sheet-head"><div><span>{detailTitle}</span><h3>{selectedRoom ? `Room ${selectedSceneIndex >= 0 ? roomDisplayNumber(selectedRoom.floor_label, selectedSceneIndex) : selectedRoom.room_number}` : selectedSlotIndex !== null ? `Room ${roomDisplayNumber(selectedFloor ?? '', selectedSlotIndex)}` : selectedFloor ?? 'Select a floor'}</h3></div>
           {(selectedRoom || selectedSlotIndex !== null) && <button type="button" aria-label="Close room details" onClick={closeDetails}><CloseIcon /></button>}</div>
-        {selectedRoom ? <div className={`building-experience__sheet-body${!heatmap ? ' room-management-sheet' : ' maintenance-room-sheet'}`}>
-          <RoomVignette index={selectedSceneIndex} floorLabel={selectedRoom.floor_label} />
+        {selectedRoom ? <div className={`building-experience__sheet-body ${visitorLayer ? 'visitor-room-sheet' : heatmap ? 'maintenance-room-sheet' : 'room-management-sheet'}`}>
+          {visitorLayer ? <section className="map-visit-detail">
+            <h4>{isMobile ? `Room ${selectedSceneIndex >= 0 ? roomDisplayNumber(selectedRoom.floor_label, selectedSceneIndex) : selectedRoom.room_number} · ` : ''}{schedule.day}</h4>
+            {schedule.failed ? <p role="alert">Schedule unavailable. <button onClick={schedule.retry}>Retry</button></p>
+              : schedule.loading ? <p role="status">Loading visits…</p>
+              : roomVisits.length ? <ul>{roomVisits.map(visit => <li key={visit.id}>
+                <strong>{visit.visitor_name}</strong><span>{visitTime(visit.arrival_time)} – {visitTime(visit.departure_time)}</span>
+                <small>{visitPhase(visit, schedule.now)}</small></li>)}</ul>
+              : <p>No visits scheduled for this room.</p>}
+            <Link href="/management/visitors?view=list">Visitor register →</Link>
+          </section> : <><RoomVignette index={selectedSceneIndex} floorLabel={selectedRoom.floor_label} />
           <dl className="building-experience__facts">
             <div><dt>Floor</dt><dd>{selectedRoom.floor_label}</dd></div>
             <div><dt>Capacity</dt><dd>{selectedRoom.capacity}</dd></div>
             <div><dt>Availability</dt><dd>{readable(selectedRoom.availability)}</dd></div>
             {occupants !== null && <div><dt>Assigned tenants</dt><dd>{occupants}</dd></div>}
           </dl>
-          <RoomContextPanel key={selectedRoom.id} roomId={selectedRoom.id} displayRoomNumber={selectedSceneIndex >= 0 ? String(roomDisplayNumber(selectedRoom.floor_label, selectedSceneIndex)) : undefined} role={role} onChanged={async () => { await Promise.all([load(), onRecordsChanged?.()]); }} presentation={heatmap ? 'maintenance' : 'management'} onViewRequests={onViewRequests} />
-          {role === 'owner' && onOpenRoomRecord && <button className="button button--secondary building-experience__record" type="button" onClick={() => onOpenRoomRecord(selectedRoom)}>Open in room list</button>}
+          <RoomContextPanel key={`${selectedRoom.id}:${focusedTenantId ?? ''}`} roomId={selectedRoom.id} initialResidentId={focusedTenantId} displayRoomNumber={selectedSceneIndex >= 0 ? String(roomDisplayNumber(selectedRoom.floor_label, selectedSceneIndex)) : undefined} role={role} onChanged={async () => { await Promise.all([load(), onRecordsChanged?.()]); }} presentation={heatmap ? 'maintenance' : 'management'} onViewRequests={onViewRequests ?? (() => router.push('/management/maintenance?view=list'))} />
+          {role === 'owner' && onOpenRoomRecord && <button className="button button--secondary building-experience__record" type="button" onClick={() => onOpenRoomRecord(selectedRoom)}>Open in room list</button>}</>}
         </div> : selectedSlotIndex !== null ? <div className="building-experience__sheet-empty"><RoomVignette index={selectedSlotIndex} floorLabel={selectedFloor ?? '2nd Floor'} /><strong>Room {roomDisplayNumber(selectedFloor ?? '', selectedSlotIndex)} · {selectedFloor}</strong>
           <p>No unique room record is linked to this position.</p>
 
@@ -306,16 +359,22 @@ export function BuildingMapWorkspace({ role, mode = 'rooms', onOpenRoomRecord, o
   );
 
   return <div className="building-experience">
-    <div className="building-experience__top">
-      <div><h2>{heatmap ? 'Maintenance activity' : 'Building View'}</h2><p>{heatmap ? 'Select a floor and room to inspect repair requests.' : 'Select a floor and room to explore the building.'}</p></div>
-
+    <div className="map-layer-toolbar">
+      <div><h2>{visitorLayer ? 'Visitor map' : heatmap ? 'Maintenance heatmap' : 'Building map'}</h2><p>{visitorLayer ? 'Explore scheduled visits by room.' : heatmap ? 'Explore open repairs by room.' : 'Explore room availability and occupancy.'}</p></div>
     </div>
     <div className="building-experience__floors" role="group" aria-label="Select floor">
       <button type="button" aria-pressed={selectedFloor === null} className={selectedFloor === null ? 'is-active' : ''} onClick={() => chooseFloor(null)}>All levels</button>
       {selectorFloors.map(floor => <button type="button" key={floor.label} aria-pressed={selectedFloor === floor.label}
         className={selectedFloor === floor.label ? 'is-active' : ''} onClick={() => chooseFloor(floor.label)}>{floor.label}</button>)}
-      <button className="building-experience__reset" type="button" onClick={reset} title="Reset building view">Reset view</button>
+      {visitorLayer ? <div className="map-visit-day">
+        <label>Visit date<CalendarDateInput value={visitDateDraft ?? schedule.day} onValueChange={changeVisitDate} required /></label>
+        <button className="building-experience__reset" type="button" onClick={reset} title="Reset building view">Reset view</button>
+      </div> : <button className="building-experience__reset" type="button" onClick={reset} title="Reset building view">Reset view</button>}
     </div>
+
+    {visitorLayer && (schedule.failed || schedule.loading) && <div className="map-visit-status" role="status">
+      {schedule.failed ? <>Schedule unavailable. <button type="button" onClick={schedule.retry}>Retry</button></> : 'Loading schedule…'}
+    </div>}
     {error && <p role="alert" className="building-experience__notice">{error} <button type="button" onClick={() => void load()}>Retry</button></p>}
     {message && <p role="status" className="building-experience__notice">{message}</p>}
     <div className={`building-experience__layout building-experience__layout--selectable${hasSelection && !isMobile ? ' has-details' : ''}`}>
@@ -324,10 +383,10 @@ export function BuildingMapWorkspace({ role, mode = 'rooms', onOpenRoomRecord, o
           event.preventDefault(); event.stopPropagation(); suppressMapClick.current = false;
         }
       }}>
-        {loading || recordsLoading ? <MapLoading label="Loading building records…" /> : <>
+        {loading ? <MapLoading label="Loading building records…" /> : <>
           <DollhouseBuilding floors={displayFloors} selectedFloor={selectedFloor} visibleRooms={visibleRooms} issues={issueMap}
             selectedRoomId={selectedRoomId} selectedSlotIndex={selectedSlotIndex} heatmap={heatmap} zoom={mapZoom} pan={pan}
-            roofVisible={true} occupancy={occupancy} onSelectFloor={chooseFloor} onSelectRoom={chooseRoom} onSelectRoomSpace={chooseRoomSpace}
+            roofVisible={true} visitorCounts={visitorLayer && !schedule.failed && !schedule.loading ? visitCounts : undefined} occupancy={visitorLayer ? null : occupancy} onSelectFloor={chooseFloor} onSelectRoom={chooseRoom} onSelectRoomSpace={chooseRoomSpace}
             onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={pointerUp} />
           {!isMobile && <div className="building-experience__zoom" aria-label="Map zoom controls">
             <button type="button" aria-label="Zoom out" disabled={mapZoom <= minZoom} onClick={() => setZoom(value => Math.max(minZoom, value - zoomStep))}>−</button>
@@ -338,17 +397,26 @@ export function BuildingMapWorkspace({ role, mode = 'rooms', onOpenRoomRecord, o
         </>}
       </div>
       {hasSelection && !isMobile && details}
-      <ResponsiveOverlay open={hasSelection && isMobile} onClose={closeDetails} title={heatmap ? 'Maintenance Details' : 'Room Details'} className="building-details-popup">
+      <ResponsiveOverlay open={hasSelection && isMobile} onClose={closeDetails} title={detailTitle} className="building-details-popup">
         {hasSelection && isMobile && details}
       </ResponsiveOverlay>
     </div>
+    {visitorLayer && !schedule.loading && !schedule.failed && <section className="map-visit-directory">
+      <h3>{selectedFloor ?? 'All floors'} · Scheduled visits</h3>
+      {floorVisits.map(visit =>
+        <div key={visit.id}><span><strong>{visit.visitor_name}</strong><small>{visitTime(visit.arrival_time)} · {visitPhase(visit, schedule.now)}</small></span>
+          {visit.room ? <button type="button" onClick={() => visit.room && locateRoom(visit.room)}>
+            {/^room\b/i.test(visit.room.room_number) ? visit.room.room_number : `Room ${visit.room.room_number}`} ↗</button> : <small>Room unassigned</small>}
+        </div>)}
+      {!floorVisits.length && <p>No visits scheduled here.</p>}
+    </section>}
     {unmappedRooms.length > 0 && <div className="building-experience__unmapped">
       <p>Room records awaiting a confirmed map position</p>
       <div>{unmappedRooms.map(room => <button type="button" key={room.id} className="button button--secondary" onClick={() => chooseRoom(room)}>
         {room.floor_label} · Room {room.room_number}
       </button>)}</div>
     </div>}
-    {!heatmap && <div className="building-experience__legend" aria-label="Occupancy legend"><small>{role==='owner' ? 'Room badges show assigned tenants / capacity. Green: empty · Amber: partially occupied · Coral: full · Muted coral: unavailable.' : 'Select a room to inspect the information available to your role.'}</small></div>}
+    {!heatmap && !visitorLayer && <div className="building-experience__legend" aria-label="Occupancy legend"><small>{role==='owner' ? 'Room badges show assigned tenants / capacity. Green: empty · Amber: partially occupied · Coral: full · Muted coral: unavailable.' : 'Select a room to inspect the information available to your role.'}</small></div>}
     {heatmap && <div className="building-experience__legend" aria-label="Maintenance legend">
       <span><i className="is-pending" />Pending</span><span><i className="is-working" />In progress</span><span><i className="is-clear" />No open issues</span>
       <small>{affectedRooms ? `${affectedRooms} ${affectedRooms === 1 ? 'room has' : 'rooms have'} open issues. A numbered badge shows the count.` : 'No open maintenance issues in the available room records.'}</small>

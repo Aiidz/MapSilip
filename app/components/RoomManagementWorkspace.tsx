@@ -1,5 +1,7 @@
 'use client';
 
+import { useAccountRevision } from './useAccountRevision';
+import { useWorkspaceView } from './useWorkspaceView';
 import { parseEmergencyContact } from '../lib/emergency-contact';
 import { PaymentProofViewer } from './PaymentProofViewer';
 import { CalendarDateInput } from './CalendarDateInput';
@@ -8,17 +10,14 @@ import { genderLabel, matchesRoomPolicy } from '../lib/tenant-gender';
 import { CloseIcon } from "./CloseIcon";
 
 import { DataSkeleton } from './DataSkeleton';
-import { MapLoading } from './MapLoading';
 
 import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { ProfilePhoto } from './ProfilePhoto';
 import { Icon } from './Icon';
 import { MobileDetailSurface, useMobileDetailSurface } from './MobileDetailSurface';
 import { ResponsiveOverlay } from './ResponsiveOverlay';
-import dynamic from 'next/dynamic';
-const BuildingMapWorkspace = dynamic(() => import('./BuildingMapWorkspace').then(module => module.BuildingMapWorkspace), { loading: () => <MapLoading /> });
+import { ManagementBuildingMap } from './ManagementBuildingMap';
 import { PageHeader } from './ui';
-import type { BuildingRoom } from '../lib/building-map.mjs';
 
 type Row = Record<string,unknown>;
 type View = 'map' | 'tenants';
@@ -49,8 +48,9 @@ async function allTenantRows() {
   return rows;
 }
 
-export function RoomManagementWorkspace({ initialView = 'map', initialTenantId }: { initialView?: View; initialTenantId?: string }) {
-  const [view,setView] = useState<View>(initialView);
+export function RoomManagementWorkspace({ initialView = 'map', initialTenantId, initialMapRoomId, initialMapTenantId }: { initialView?: View; initialTenantId?: string; initialMapRoomId?: string; initialMapTenantId?: string }) {
+  const revision = useAccountRevision();
+  const [view,setView] = useWorkspaceView<View>(initialView, 'map', 'tenant', 'room');
   const [rooms,setRooms] = useState<Row[]>([]);
   const [tenants,setTenants] = useState<Row[]>([]);
   const [assignments,setAssignments] = useState<Row[]>([]);
@@ -79,7 +79,7 @@ export function RoomManagementWorkspace({ initialView = 'map', initialTenantId }
     catch { setMessage('Room records could not be loaded.'); }
     finally { setLoading(false); }
   },[]);
-  useEffect(() => { const timer=window.setTimeout(() => void load(),0);return () => window.clearTimeout(timer); },[load]);
+  useEffect(() => { const timer=window.setTimeout(() => void load(),0);return () => window.clearTimeout(timer); },[load, revision]);
   useEffect(() => {
     function closeFilter(event: PointerEvent) {
       if (!filterMenuRef.current?.contains(event.target as Node)) setFilterOpen(false);
@@ -228,8 +228,7 @@ export function RoomManagementWorkspace({ initialView = 'map', initialTenantId }
       <button className={view === 'tenants' ? 'is-active' : ''} type="button" role="tab" id="room-tenants-tab" aria-selected={view === 'tenants'} aria-controls="room-tenants-panel" onClick={() => { if (filter==='rooms') { tenantSelection.current += 1;setFilter('all');setSelected(null);setSearch('');setForm(null); }setView('tenants'); }}><Icon name="users" />Tenant List</button>
     </div>
     <section className="room-workspace room-workspace--building" id="room-map-panel" role="tabpanel" aria-labelledby="room-map-tab" hidden={view !== 'map'}>
-      {view === 'map' && <BuildingMapWorkspace role="owner"
-        roomRecords={rooms as BuildingRoom[]} assignmentRecords={assignments as { room_id: string; ended_on: string | null }[]} recordsLoading={loading} onRecordsChanged={load}
+      {view === 'map' && <ManagementBuildingMap onRecordsChanged={load} initialSelectedRoomId={initialMapRoomId} initialSelectedTenantId={initialMapTenantId}
         onOpenRoomRecord={room => { tenantSelection.current += 1;setFilter('rooms');setSelected({ ...room });setForm(null);setView('tenants'); }} />}
     </section>
     <section className="tenant-list-workspace" id="room-tenants-panel" role="tabpanel" aria-labelledby="room-tenants-tab" hidden={view !== 'tenants'}>

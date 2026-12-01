@@ -53,17 +53,16 @@ test('phone setup offers captured installation before notifications even with pu
 });
 test('dismissed invitation can be reopened manually and desktop settings survive visibility changes',()=>{
  const phone=manager();try{phone.render().onClose();assert.equal(phone.render().open,false);phone.window.dispatchEvent(new Event('mapsilip-open-app-settings'));assert.equal(phone.render().mode,'settings');assert.equal(phone.render().open,true)}finally{phone.cleanup()}
- const desktop=manager({phone:false});try{assert.equal(desktop.render().mode,'notifications');desktop.render().onContinue('later');assert.equal(desktop.render().open,false);desktop.window.dispatchEvent(new Event('mapsilip-open-app-settings'));assert.equal(desktop.render().open,true);desktop.document.dispatchEvent(new Event('visibilitychange'));assert.equal(desktop.render().open,true);assert.equal(desktop.render().mode,'settings')}finally{desktop.cleanup()}
+ const desktop=manager({phone:false});try{desktop.render().onContinue('later');assert.equal(desktop.render().mode,'notifications');desktop.render().onContinue('later');assert.equal(desktop.render().open,false);desktop.window.dispatchEvent(new Event('mapsilip-open-app-settings'));assert.equal(desktop.render().open,true);desktop.document.dispatchEvent(new Event('visibilitychange'));assert.equal(desktop.render().open,true);assert.equal(desktop.render().mode,'settings')}finally{desktop.cleanup()}
 });
-test('foreground receipt opens settings and cleanup removes its listener',()=>{
+test('foreground receipt leaves settings closed until the user opens them',()=>{
  const h=manager();try{
-  h.render().onClose();assert.equal(h.render().open,false);
+  h.render().onClose();
   h.window.dispatchEvent(new Event('mapsilip-foreground-notification-received'));
+  assert.equal(h.render().open,false);
+  h.window.dispatchEvent(new Event('mapsilip-open-app-settings'));
   assert.equal(h.render().open,true);assert.equal(h.render().mode,'settings');
-  h.render().onClose();assert.equal(h.render().open,false);
-  h.cleanup();h.window.dispatchEvent(new Event('mapsilip-foreground-notification-received'));
-  assert.equal(h.render().open,false);assert.equal(h.render().mode,'settings');
- }finally{try{h.cleanup()}catch{}}
+ }finally{h.cleanup()}
 });
 
 test('manual install consumes one browser prompt and reports Installed only after appinstalled',async()=>{
@@ -98,7 +97,15 @@ test('mobile toolbar popovers float upper-right instead of above bottom navigati
  assert.doesNotMatch(css, /inset:\s*auto\s+12px\s+calc\(86px\s*\+\s*env\(safe-area-inset-bottom\)\)/);
 });
 
- test('saved desktop decision prevents repeated onboarding after remount',()=>{const storage=new Map();let h=manager({phone:false,storage});h.render().onContinue('later');h.cleanup();h=manager({phone:false,storage});try{assert.equal(h.render(),undefined)}finally{h.cleanup()}});
+test('Not now returns on the next visit and each device prompt has an independent opt-out',()=>{
+ const storage=new Map();let h=manager({storage});
+ h.render().onContinue('later');h.render().onContinue('never');h.cleanup();
+ h=manager({storage});assert.equal(h.render().mode,'invite');
+ h.render().onContinue('never');assert.equal(h.render().open,false);h.cleanup();
+ h=manager({storage});assert.equal(h.render(),undefined);
+ h.window.dispatchEvent(new Event('mapsilip-open-app-settings'));
+ assert.equal(h.render().open,true);h.cleanup();
+});
  test('iPhone gets installation instructions before notifications, while standalone skips installation',()=>{let h=manager({ios:true});try{assert.equal(h.render().mode,'invite');h.render().onContinue('later');assert.equal(h.render().mode,'notifications');assert.equal(h.render().ios,true);assert.equal(h.render().nativeInstall,false)}finally{h.cleanup()}h=manager({ios:true,standalone:true});try{h.render().onContinue('later');assert.equal(h.render().open,false)}finally{h.cleanup()}});
 
 const flush=()=>new Promise(resolve=>setImmediate(resolve));

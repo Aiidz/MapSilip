@@ -1,2 +1,6 @@
 import { VisitorsWorkspace } from '../../components/VisitorsWorkspace';
-export default function TenantVisitorsPage() { return <VisitorsWorkspace tenant />; }
+
+export default async function TenantVisitorsPage({ searchParams }: { searchParams: Promise<{ visit?: string }> }) {
+  const { visit } = await searchParams;
+  return <VisitorsWorkspace tenant visitId={typeof visit === 'string' ? visit : undefined} />;
+}

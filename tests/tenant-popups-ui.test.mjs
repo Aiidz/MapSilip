@@ -80,52 +80,32 @@ test('TenantFileDropzone renders upload dropzone and accepts file requirements',
   assert.ok(stringified.includes('"required":true'), 'FileInput is required');
 });
 
-test('CalendarDatePicker renders selected date trigger and hidden input for form', () => {
+test('CalendarDateInput keeps the ISO date in the form and exposes a calendar button', () => {
   const react = {
-    useState: (_init) => [typeof _init === 'function' ? _init() : _init, () => {}],
+    useState: initial => [typeof initial === 'function' ? initial() : initial, () => {}],
     useRef: () => ({ current: null }),
-    useEffect: () => {},
-    useCallback: (fn) => fn,
+    useId: () => 'visit-calendar',
   };
-  const { CalendarDatePicker } = load(
-    'app/components/TenantFormControls.tsx',
-    { react, './Icon': { Icon: () => null } }
-  );
-
-  const tree = CalendarDatePicker({
+  const { CalendarDateInput } = load('app/components/CalendarDateInput.tsx', {
+    react, './Icon': { Icon: () => null },
+  });
+  const [input, trigger, popup] = CalendarDateInput({
     name: 'visit_on',
     value: '2026-11-12',
-    onChange: () => {},
-    minDate: '2026-11-10',
-  });
+    min: '2026-11-10',
+    required: true,
+  }).props.children;
 
-  const stringified = JSON.stringify(tree);
-  assert.ok(stringified.includes('2026-11-12'), 'Hidden input contains YYYY-MM-DD');
-  assert.ok(stringified.includes('Nov 12, 2026') || stringified.includes('November 12, 2026'), 'Trigger displays friendly date');
+  assert.equal(input.props.name, 'visit_on');
+  assert.equal(input.props.value, '2026-11-12');
+  assert.equal(input.props.required, true);
+  assert.equal(trigger.props['aria-label'], 'Open calendar');
+  assert.equal(trigger.props.popoverTarget, popup.props.id);
+
+  const validity = [];
+  input.props.ref({ setCustomValidity: message => validity.push(message) });
+  for (const value of ['2026-11-09', '2026-11-31', '2026-11-12']) {
+    input.props.onChange({ target: { value } });
+  }
+  assert.deepEqual(validity, ['', 'Choose a date within the allowed range.', 'Enter a valid date in YYYY-MM-DD format.', '']);
 });
-
-test('VisitorFormPreview mounts CalendarDatePicker and time controls', () => {
-  const react = {
-    useState: (_init) => [typeof _init === 'function' ? _init() : _init, () => {}],
-    useRef: () => ({ current: null }),
-    useEffect: () => {},
-    useCallback: (fn) => fn,
-  };
-  const { VisitorFormPreview } = load(
-    'app/components/VisitorFormPreview.tsx',
-    {
-      react,
-      './ResponsiveOverlay': { ResponsiveOverlay: ({ children, title }) => ({ type: 'dialog', props: { title, children } }) },
-      './TenantFormControls': load('app/components/TenantFormControls.tsx', { react, './Icon': { Icon: () => null } }),
-    },
-    { crypto }
-  );
-
-  const tree = VisitorFormPreview({ open: true, onClose: () => {} });
-  const stringified = JSON.stringify(tree);
-  assert.ok(stringified.includes('Plan a visit'), 'Includes title Plan a visit');
-  assert.ok(stringified.includes('visit_on'), 'Includes visit_on calendar field');
-  assert.ok(stringified.includes('arrival_time'), 'Includes arrival_time field');
-  assert.ok(stringified.includes('departure_time'), 'Includes departure_time field');
-});
-

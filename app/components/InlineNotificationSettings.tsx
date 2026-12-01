@@ -28,6 +28,7 @@ function deviceSnapshot() {
 export function InlineNotificationSettings({ userId, pushEnabled }: { userId: string; pushEnabled: boolean }) {
   const device = useSyncExternalStore(subscribe, deviceSnapshot, () => null);
   return <div className="app-settings preferences-alerts">
+    <button type="button" className="button button--secondary" onClick={() => window.dispatchEvent(new Event('mapsilip-open-app-settings'))}>App installation options</button>
     <section className="app-settings-group preferences-alert-status" aria-labelledby="in-app-notification-title">
       <h3 id="in-app-notification-title">In-app notifications</h3>
       <span className="app-settings-badge">Always on</span>

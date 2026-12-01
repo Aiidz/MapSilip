@@ -1,5 +1,7 @@
 "use client";
 
+import { useAccountRevision } from '../components/useAccountRevision';
+import { useWorkspaceView } from '../components/useWorkspaceView';
 import { PhoneInput } from '../components/PhoneInput';
 import { CloseIcon } from "../components/CloseIcon";
 
@@ -11,6 +13,7 @@ import { EmptyState, PageHeader, Panel } from "../components/ui";
 import dynamic from 'next/dynamic';
 const BuildingMapWorkspace = dynamic(() => import('../components/BuildingMapWorkspace').then(module => module.BuildingMapWorkspace), { loading: () => <MapLoading label="Loading maintenance map…" /> });
 import { MapLoading } from '../components/MapLoading';
+import { ManagementBuildingMap } from '../components/ManagementBuildingMap';
 import { ProfilePhoto, ProfilePhotoUpload } from "../components/ProfilePhoto";
 import { RequestAttachment } from "../components/MaintenanceSubmissionDetails";
 import { fetchOperationRows } from "../lib/workspace-loading";
@@ -48,8 +51,9 @@ export function CaretakerDashboard() {
   </div>;
 }
 
-export function CaretakerMaintenance({ initialRoomId }: { initialRoomId?: string }) {
-  const [view, setView] = useState<'building' | 'list'>('building');
+export function CaretakerMaintenance({ initialRoomId, management = false, initialList = false }: { initialRoomId?: string; management?: boolean; initialList?: boolean }) {
+  const revision = useAccountRevision();
+  const [view, setView] = useWorkspaceView<'building' | 'list'>(initialList ? 'list' : 'building', 'building');
   const [query, setQuery] = useState("");
   const [roomFilter, setRoomFilter] = useState('');
   const [roomFilterOpen,setRoomFilterOpen] = useState(false);
@@ -122,7 +126,7 @@ export function CaretakerMaintenance({ initialRoomId }: { initialRoomId?: string
     }
   },[page]);
 
-  useEffect(() => { const timer=window.setTimeout(() => void load(),150);return () => window.clearTimeout(timer); },[load]);
+  useEffect(() => { const timer=window.setTimeout(() => void load(),150);return () => window.clearTimeout(timer); },[load, revision]);
 
   useEffect(() => {
     let active = true;
@@ -133,7 +137,7 @@ export function CaretakerMaintenance({ initialRoomId }: { initialRoomId?: string
     })).then(entries => { if (active) setStatusCounts(Object.fromEntries(entries) as { pending:number; in_progress:number }); })
       .catch(() => { if (active) setStatusCounts(null); });
     return () => { active = false; };
-  },[summaryVersion]);
+  },[summaryVersion, revision]);
 
   const tenantName = (tenantId: unknown, roomId: unknown) => {
     if (tenantId) {
@@ -199,7 +203,7 @@ export function CaretakerMaintenance({ initialRoomId }: { initialRoomId?: string
   }
 
   return <div className="caretaker-workspace maintenance-workspace">
-    <PageHeader title="Maintenance Heatmap" description="Monitor room maintenance activity and repair requests."
+    <PageHeader title="Maintenance Heatmap"
       action={<button className="dashboard-export room-management__export" type="button" disabled><Icon name="download" />Export Report</button>} />
     <section className="caretaker-summary caretaker-list-summary" aria-label="Maintenance request summary">
       {([['Total Requests',count,'Recorded repairs'],['Pending',statusCounts?.pending,'Awaiting action'],['In Progress',statusCounts?.in_progress,'Being handled'],['Urgent Requests',null,'Priority not tracked']] as const).map(([label,value,description]) => <article className="caretaker-summary__card" key={label}>
@@ -210,7 +214,9 @@ export function CaretakerMaintenance({ initialRoomId }: { initialRoomId?: string
       <button type="button" className={view === 'building' ? 'is-active' : ''} aria-pressed={view === 'building'} onClick={() => setView('building')}><Icon name="building" />2D Heatmap</button>
       <button type="button" className={view === 'list' ? 'is-active' : ''} aria-pressed={view === 'list'} onClick={() => setView('list')}><Icon name="wrench" />Maintenance List</button>
     </div>
-    {view === 'building' ? <BuildingMapWorkspace role="caretaker" mode="maintenance" initialSelectedRoomId={initialRoomId} onViewRequests={() => setView('list')} /> : <>
+    {view === 'building' ? (management
+      ? <ManagementBuildingMap mode="maintenance" initialSelectedRoomId={initialRoomId} onViewRequests={() => setView('list')} />
+      : <BuildingMapWorkspace role="caretaker" mode="maintenance" initialSelectedRoomId={initialRoomId} onViewRequests={() => setView('list')} />) : <>
     <div className="caretaker-maintenance-layout concerns-maintenance-layout">
       <div className="caretaker-request-list concerns-request-list">
         <div className="caretaker-room-tools concerns-tools">

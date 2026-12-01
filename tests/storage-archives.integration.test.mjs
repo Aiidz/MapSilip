@@ -108,6 +108,7 @@ await db.query("update public.payments set status='approved' where id=$1",[payme
 await assert.rejects(db.query("update public.payments set status='pending' where id=$1",[payment]));
 for(const actor of ['',tenant,other]) { await db.query("select set_config('app.uid',$1,false),set_config('app.owner','false',false)",[actor]); for(const action of ['inventory','files','archive.create','cleanup.claim','settings','review','remind']) await assert.rejects(command(action,{type:'full',attachment_id:asset,confirmation:asset})); }
 await db.exec(readFileSync(new URL('../supabase/migrations/20261120060800_storage_category_exports.sql',import.meta.url),'utf8'));
+await db.exec(readFileSync(new URL('../supabase/migrations/20261130000000_export_active_download_slots.sql',import.meta.url),'utf8'));
 const createCategory = async scope => (await db.query('select public.mapsilip_storage_create_category_archive($1) as result',[scope])).rows[0].result;
 await assert.rejects(createCategory({category:'concerns',type:'full'}));
 await db.query("select set_config('app.uid',$1,false),set_config('app.owner','true',false)",[owner]);
@@ -120,6 +121,18 @@ for (const selection of [{type:'tenant',target_id:tenant},{type:'range',from:'20
   assert.equal(items[0].record_type,'concerns');
   assert.equal(items[0].payload.tenant_id,tenant);
 }
+await db.query("update public.storage_archives set state='failed' where state='preparing'");
+const scope = {category:'concerns',type:'full'};
+const jobs = [];
+for (let n=0; n<3; n++) jobs.push((await createCategory(scope)).id);
+await assert.rejects(createCategory(scope), /finish an existing export first/);
+await db.query("update public.storage_archives set created_at=now()-interval '2 hours' where id=$1",[jobs[0]]);
+await db.query("update public.storage_archive_items set delivered_at=now() where archive_id=$1",[jobs[0]]);
+await assert.rejects(createCategory(scope), /finish an existing export first/);
+await db.query("update public.storage_archive_items set delivered_at=now()-interval '2 hours' where archive_id=$1",[jobs[0]]);
+assert.ok((await createCategory(scope)).id);
+await db.query("update public.storage_archive_items set acknowledged_at=now() where archive_id=$1",[jobs[1]]);
+assert.ok((await createCategory(scope)).id);
 await assert.rejects(createCategory({category:'notifications',type:'full'}));
 await db.query("select set_config('app.uid',$1,false),set_config('app.owner','false',false)",[tenant]);
 console.log('Owner scope, cross-tenant denial, incomplete-archive denial, review gate, deletion metadata, and business-record preservation passed.');

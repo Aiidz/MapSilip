@@ -15,10 +15,10 @@ const resources: Record<string, ResourceSpec> = {
   tenants: { table: 'tenant_profiles', columns: 'gender,user_id,display_name,phone,emergency_contact,status,created_at', order: 'created_at', search: 'display_name', statuses: ['active','inactive'] },
   accountRequests: { table: 'account_requests', columns: 'id,email,display_name,phone,gender,preferred_room_id,status,created_at,reviewed_at', order: 'created_at', search: 'email', statuses: ['pending','approved','rejected','activated'] },
   invoices: { table: 'invoices', columns: 'id,tenant_id,room_id,coverage_start,coverage_end,due_on,amount,currency,note,created_at', order: 'created_at', search: '', statuses: [] },
-  payments: { table: 'payments', columns: 'id,invoice_id,tenant_id,amount,method,cash_recipient,batch_total,reference_number,attachment_id,status,review_note,created_at,reviewed_at', order: 'created_at', search: 'reference_number', statuses: ['pending','approved','rejected'] },
+  payments: { table: 'payments', columns: 'id,invoice_id,tenant_id,amount,method,cash_recipient,batch_id,batch_total,batch_first,reference_number,attachment_id,status,review_note,created_at,reviewed_at', order: 'created_at', search: 'reference_number', statuses: ['pending','approved','rejected'] },
   maintenance: { table: 'maintenance_requests', columns: 'id,tenant_id,room_id,category,description,attachment_id,status,staff_response,created_at,updated_at', order: 'created_at', search: 'description', statuses: ['pending','in_progress','resolved'] },
   concerns: { table: 'concerns', columns: 'id,tenant_id,category,description,status,owner_response,created_at,updated_at', order: 'created_at', search: 'description', statuses: ['pending','resolved'] },
-  visits: { table: 'planned_visits', columns: 'id,tenant_id,visitor_name,visit_on,arrival_time,departure_time,purpose,cancelled_at,created_at', order: 'visit_on', search: 'visitor_name', statuses: [] },
+  visits: { table: 'planned_visits', columns: 'id,tenant_id,visitor_name,visit_on,arrival_time,departure_time,purpose,departed_at,visit_room_id,cancelled_at,created_at', order: 'visit_on', search: 'visitor_name', statuses: [] },
   notifications: { table: 'notifications', columns: 'id,title,body,href,event_key,read_at,created_at', order: 'created_at', search: 'title', statuses: [] },
 };
 type Resource = keyof typeof resources;
@@ -92,22 +92,55 @@ export async function GET(request: NextRequest) {
     if (search.length > 80 || /[%_\\]/.test(search)) throw new BackendError('invalid_input');
     const status = request.nextUrl.searchParams.get('status') ?? '';
     if (status && !(spec.statuses as readonly string[]).includes(status)) throw new BackendError('invalid_input');
+    const visitDate = request.nextUrl.searchParams.get('visitDate') ?? '';
+    if (visitDate && (kind !== 'visits' || !/^\d{4}-\d{2}-\d{2}$/.test(visitDate))) throw new BackendError('invalid_input');
     const month = request.nextUrl.searchParams.get('month') ?? '';
     if (month && (kind !== 'payments' || !/^\d{4}-(0[1-9]|1[0-2])$/.test(month))) throw new BackendError('invalid_input');
     const tenantId = request.nextUrl.searchParams.get('tenantId') ?? '';
     if (tenantId && (!['payments','concerns'].includes(kind) || !tenantIdPattern.test(tenantId))) throw new BackendError('invalid_input');
     const recordId = request.nextUrl.searchParams.get('recordId') ?? '';
-    if (recordId && (!['payments','maintenance','concerns','assignments'].includes(kind) || !tenantIdPattern.test(recordId))) throw new BackendError('invalid_input');
+    if (recordId && (!['payments','maintenance','concerns','assignments','visits'].includes(kind) || !tenantIdPattern.test(recordId))) throw new BackendError('invalid_input');
     const category = request.nextUrl.searchParams.get('category') ?? '';
     const prefixes: Record<string,string> = { payments:'payment:',maintenance:'maintenance:',concerns:'concern:',accounts:'account-request:',visits:'visit:',contracts:'contract-expiry:' };
     if (category && (kind !== 'notifications' || !prefixes[category])) throw new BackendError('invalid_input');
     const read = request.nextUrl.searchParams.get('read') ?? '';
     if (read && (kind !== 'notifications' || !['unread','read'].includes(read))) throw new BackendError('invalid_input');
     const client = await createSupabaseServerClient();
-    await verifyAuthSession(client.auth);
-    const columns = kind === 'maintenance' ? `${spec.columns},satisfaction_rating,satisfaction_comment` : spec.columns;
+    const session = await verifyAuthSession(client.auth);
+    // Visit room snapshots and departure confirmations are optional on older deployments.
+    // Select the row here, then return only the visitor fields listed below.
+    const columns = kind === 'maintenance' ? `${spec.columns},satisfaction_rating,satisfaction_comment`
+      : kind === 'visits' ? '*' : spec.columns;
     let query = client.from(spec.table).select(columns, { count: 'exact' });
-    if (recordId) query = query.eq('id', recordId);
+    const period = request.nextUrl.searchParams.get('visitPeriod');
+    if (period) {
+      if (kind !== 'visits' || !['Upcoming','Past','Cancelled'].includes(period)) throw new BackendError('invalid_input');
+      const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Manila' });
+      if (period === 'Cancelled') query = query.not('cancelled_at', 'is', null);
+      else {
+        query = query.is('cancelled_at', null);
+        query = period === 'Upcoming' ? query.gte('visit_on', today) : query.lt('visit_on', today);
+      }
+    }
+    const mapDay = request.nextUrl.searchParams.get('mapDay');
+    if (mapDay) {
+      if (kind !== 'visits' || !/^\d{4}-\d{2}-\d{2}$/.test(mapDay)) throw new BackendError('invalid_input');
+      query = query.eq('visit_on', mapDay).is('cancelled_at', null);
+    }
+    if (kind === 'visits' && request.nextUrl.searchParams.get('visitQueue') === '1') {
+      const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Manila' });
+      query = query.or(`visit_on.gte.${today},and(cancelled_at.is.null,departed_at.is.null,arrival_time.not.is.null)`);
+    }
+    if (visitDate) query = query.or(
+      `visit_on.eq.${visitDate},and(visit_on.lt.${visitDate},cancelled_at.is.null,departed_at.is.null,arrival_time.not.is.null)`
+    );
+    if (recordId) {
+      // Multi-period payment notices store the batch UUID, while older notices
+      // and single-payment links store a payment row UUID.
+      query = kind === 'payments'
+        ? query.or(`id.eq.${recordId},batch_id.eq.${recordId}`)
+        : query.eq('id', recordId);
+    }
     if (tenantId) query = query.eq('tenant_id', tenantId);
     if (search && kind === 'payments') {
       const { data: matchingTenants, error: tenantSearchError } = await client.from('tenant_profiles')
@@ -132,7 +165,7 @@ export async function GET(request: NextRequest) {
       query = query.gte('created_at',start).lt('created_at',end);
     }
     query = query.order(spec.order, { ascending: kind === 'rooms' });
-    if (kind === 'payments') query = query.order('id');
+    if (kind === 'payments' || kind === 'visits') query = query.order('id');
     const paginated = query.range((page - 1) * pageSize, page * pageSize - 1);
     let result = await paginated;
     if (kind === 'maintenance' && result.error?.code === '42703' && /satisfaction_(rating|comment)/.test(result.error.message)) {
@@ -141,6 +174,35 @@ export async function GET(request: NextRequest) {
     const { data, count, error } = result;
     if (error) throw new BackendError('unavailable');
     let rows: unknown[] = (data ?? []) as unknown as Record<string, unknown>[];
+    if (kind === 'visits' && rows.length) {
+      const visits = rows as { id: string; tenant_id: string; visit_on: string; visit_room_id?: string | null;
+        visitor_name: string; arrival_time: string | null; departure_time: string | null; purpose: string;
+        departed_at?: string | null; cancelled_at: string | null; created_at: string }[];
+      const legacyTenants = [...new Set(visits.filter(visit => !visit.visit_room_id).map(visit => visit.tenant_id))];
+      const { data: assignments, error: assignmentError } = legacyTenants.length
+        ? await client.from('room_assignments').select('tenant_id,started_on,ended_on,room_id')
+          .in('tenant_id', legacyTenants).lte('started_on', visits.map(visit => visit.visit_on).sort().at(-1)!)
+          .order('started_on', { ascending: false }).order('id', { ascending: false })
+        : { data: [], error: null };
+      if (assignmentError) throw new BackendError('unavailable');
+      const roomIds = [...new Set([...assignments.map(assignment => assignment.room_id), ...visits.flatMap(visit => visit.visit_room_id ? [visit.visit_room_id] : [])])];
+      const { data: rooms, error: roomError } = roomIds.length
+        ? await client.from('rooms').select('id,room_number,floor_label,capacity,availability').in('id', roomIds)
+        : { data: [], error: null };
+      if (roomError) throw new BackendError('unavailable');
+      const byId = new Map(rooms.map(room => [room.id, room]));
+      rows = visits.map(visit => {
+        const roomId = visit.visit_room_id ?? assignments.find(item => item.tenant_id === visit.tenant_id
+          && item.started_on <= visit.visit_on && (!item.ended_on || item.ended_on > visit.visit_on))?.room_id;
+        return {
+          id: visit.id, tenant_id: visit.tenant_id, visitor_name: visit.visitor_name, visit_on: visit.visit_on,
+          arrival_time: visit.arrival_time, departure_time: visit.departure_time, purpose: visit.purpose,
+          created_at: visit.created_at, cancelled_at: visit.cancelled_at, departed_at: visit.departed_at ?? null,
+          tracksDeparture: 'departed_at' in visit, owned: visit.tenant_id === session.identity.userId,
+          room: byId.get(roomId ?? '') ?? null,
+        };
+      });
+    }
     if (kind === 'notifications' && rows.length) {
       try { rows = await addNotificationActors(client, rows as Record<string, unknown>[]); }
       catch { /* Optional actor details must not block the notification feed. */ }
@@ -155,7 +217,7 @@ export async function GET(request: NextRequest) {
 const allowedActions = new Set([
   'notification.read','notification.unread','profile.update','attachment.begin','room.create','room.update','room.assign',
   'invoice.create','payment.submit','payment.submit_periods','payment.review','maintenance.create','maintenance.update','maintenance.rate',
-  'concern.create','concern.respond','visit.create','visit.cancel',
+  'concern.create','concern.respond','visit.create','visit.cancel','visit.departure',
 ]);
 
 export async function POST(request: NextRequest) {
@@ -173,6 +235,8 @@ export async function POST(request: NextRequest) {
       ? await client.rpc('mapsilip_submit_rent_periods', { p_data: body.data })
       : body.action === 'maintenance.rate'
       ? await client.rpc('mapsilip_rate_maintenance', { p_id: body.data.id, p_rating: body.data.rating, p_comment: body.data.comment })
+      : body.action === 'visit.departure'
+      ? await client.rpc('mapsilip_update_visit_departure', { p_id: body.data.id, p_until: body.data.until ?? null })
       : body.action === 'visit.create'
       ? await client.rpc('mapsilip_create_visit', { p_data: body.data })
       : body.action === 'concern.create'
