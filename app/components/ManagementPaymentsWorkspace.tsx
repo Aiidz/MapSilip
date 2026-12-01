@@ -1,5 +1,6 @@
 'use client';
 
+import { useAccountRevision } from './useAccountRevision';
 import { CalendarDateInput } from './CalendarDateInput';
 import { PaymentProofViewer } from './PaymentProofViewer';
 import { ProfilePhoto } from './ProfilePhoto';
@@ -13,14 +14,26 @@ import { Icon } from './Icon';
 import { FilterDropdown } from './FilterDropdown';
 import { ResponsiveOverlay } from './ResponsiveOverlay';
 import { MobileDetailSurface } from './MobileDetailSurface';
-import { PageHeader } from './ui';
+import Link from 'next/link';
+import { TenantRentBalances, tenantRecordLink } from './TenantRentBalances';
 
 type Row = Record<string,unknown>;
 const show = (value: unknown) => value == null || value === '' ? '—' : String(value);
 
 const initials = (name: string) => name.split(/\s+/).slice(0,2).map(part => part[0]).join('').toUpperCase();
+const statusFilters = [
+  { value: '', label: 'All statuses' },
+  { value: 'pending', label: 'For Review' },
+  { value: 'approved', label: 'Verified' },
+  { value: 'rejected', label: 'Rejected' },
+];
+const submissionDate = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+const pesoAmount = new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP' });
+const decimalAmount = new Intl.NumberFormat('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
 const statusLabel = (status: unknown) => status === 'pending' ? 'For Review' : status === 'approved' ? 'Verified' : 'Rejected';
 export function ManagementPaymentsWorkspace({ initialSearch = '' }: { initialSearch?: string }) {
+  const revision = useAccountRevision();
   const [rows,setRows] = useState<Row[]>([]);
   const [count,setCount] = useState(0);
   const [page,setPage] = useState(1);
@@ -34,11 +47,16 @@ export function ManagementPaymentsWorkspace({ initialSearch = '' }: { initialSea
   const [rooms,setRooms] = useState<Row[]>([]);
   const [assignments,setAssignments] = useState<Row[]>([]);
   const [invoices,setInvoices] = useState<Row[]>([]);
+  const [balanceView, setBalanceView] = useState<'current' | 'overdue' | null>(null);
+  const showBalances = balanceView !== null;
+  const [directoryState, setDirectoryState] = useState<'loading' | 'ready' | 'failed'>('loading');
+  const [refresh, setRefresh] = useState(0);
   const [message,setMessage] = useState('');
   const [busy,setBusy] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState('');
   const [loading,setLoading] = useState(true);
+  const [searchOpen, setSearchOpen] = useState(Boolean(initialSearch));
   const requests = useRef(createLatestRequest());
   const load = useCallback(async () => {
     const request = requests.current.start();
@@ -49,11 +67,13 @@ export function ManagementPaymentsWorkspace({ initialSearch = '' }: { initialSea
       if (!result.ok) throw new Error();
       const list = await result.json();
       if (!request.isCurrent()) return;
-      setRows(list.rows); setCount(list.count); setMessage('');
+      setRows(list.rows);
+      setSelected(current => current ? list.rows.find((row: Row) => row.id === current.id) ?? null : null);
+      setCount(list.count); setMessage('');
     } catch { if (!request.isCurrent()) return; setMessage('Payment records could not be loaded.'); }
     finally { if (request.isCurrent()) setLoading(false); }
   },[page,search,status,month]);
-  useEffect(() => { const activeRequests = requests.current; const timer = window.setTimeout(() => void load(),150); return () => { window.clearTimeout(timer); activeRequests.cancel(); }; },[load]);
+  useEffect(() => { const activeRequests = requests.current; const timer = window.setTimeout(() => void load(),150); return () => { window.clearTimeout(timer); activeRequests.cancel(); }; },[load, revision]);
   const summaryRequests = useRef(createLatestRequest());
   const loadSummary = useCallback(async () => {
     const request = summaryRequests.current.start();
@@ -68,16 +88,17 @@ export function ManagementPaymentsWorkspace({ initialSearch = '' }: { initialSea
     const activeRequests = summaryRequests.current;
     void loadSummary();
     return () => activeRequests.cancel();
-  }, [loadSummary]);
+  }, [loadSummary, revision]);
   useEffect(() => {
     const controller = new AbortController();
     Promise.all(['tenants','rooms','assignments','invoices'].map(resource => fetchOperationRows(resource, controller.signal)))
       .then(([people,roomList,assignmentList,invoiceList]) => {
         if (controller.signal.aborted) return;
         setTenants(people);setRooms(roomList);setAssignments(assignmentList);setInvoices(invoiceList);
-      }).catch(() => { if (!controller.signal.aborted) setMessage('Invoice and tenant details could not be loaded. Refresh this page to retry.'); });
+        setDirectoryState('ready');
+      }).catch(() => { if (!controller.signal.aborted) setDirectoryState('failed'); });
     return () => controller.abort();
-  },[]);
+  },[revision, refresh]);
   async function exportPayments() {
     if (exporting) return;
     setExporting(true);
@@ -105,7 +126,8 @@ export function ManagementPaymentsWorkspace({ initialSearch = '' }: { initialSea
   }
   const overview = summary?.payment_overview as { paid:number;pending:number;overdue:number;verified_this_month:{ currency:string;amount:number }[] } | undefined;
   const monthly = overview?.verified_this_month ?? [];
-  const monthlyValue = monthly.length ? monthly.map(item => `${item.currency} ${item.amount}`).join(' · ') : '—';
+  const monthlyTotals = monthly.length ? monthly.map(({ currency, amount }) =>
+    currency === 'PHP' ? pesoAmount.format(amount) : `${currency} ${decimalAmount.format(amount)}`) : [overview ? pesoAmount.format(0) : '—'];
   const totalInvoices = Number(overview?.paid || 0)+Number(overview?.pending || 0)+Number(overview?.overdue || 0);
   const rate = totalInvoices ? `${Math.round(100*Number(overview?.paid || 0)/totalInvoices)}%` : '—';
   const tenantName = (id: unknown) => show(tenants.find(row => row.user_id === id)?.display_name);
@@ -126,7 +148,7 @@ export function ManagementPaymentsWorkspace({ initialSearch = '' }: { initialSea
     if (selected.method === 'gcash' && decision?.value === 'approved' && form.get('gcash_received') !== 'on') { setMessage('Verify the transaction in the merchant account before approval.'); return; }
     setBusy(true);
     try { await mutate('payment.review',{ id:selected.id,status:(event.nativeEvent as SubmitEvent).submitter instanceof HTMLButtonElement ? ((event.nativeEvent as SubmitEvent).submitter as HTMLButtonElement).value : form.get('status'),note:form.get('note'),cash_received:form.get('cash_received') === 'on',gcash_received:form.get('gcash_received') === 'on' });
-      setSelected(null); setMessage('Payment review saved.'); await Promise.all([load(), loadSummary()]); }
+      setSelected(null); setMessage('Payment review saved.'); setRefresh(value => value + 1); await Promise.all([load(), loadSummary()]); }
     catch (error) { setMessage(error instanceof Error ? error.message : 'Review failed.'); }
     finally { setBusy(false); }
   }
@@ -136,43 +158,84 @@ export function ManagementPaymentsWorkspace({ initialSearch = '' }: { initialSea
     const fields = Object.fromEntries(new FormData(form).entries());
     setBusy(true);
     try { await mutate('invoice.create',{ ...fields,currency:String(fields.currency).trim().toUpperCase() });
-      form.reset(); setCreating(false); setMessage('Invoice created.'); await Promise.all([load(), loadSummary()]); }
+      form.reset(); setCreating(false); setMessage('Invoice created.'); setRefresh(value => value + 1); await Promise.all([load(), loadSummary()]); }
     catch (error) { setMessage(error instanceof Error ? error.message : 'Invoice could not be created.'); }
     finally { setBusy(false); }
   }
   const currentMonth = new Date().toISOString().slice(0,7);
-  return <div className="management-payments">
-    <PageHeader title="Payment Records" description="Review and verify tenant payment submissions." action={<div className="payment-header-actions">
-      <button className="dashboard-export" type="button" onClick={() => { setCreating(true); setSelected(null); }}>Create Invoice</button>
-      <button className="dashboard-export payment-export" type="button" disabled={exporting} onClick={() => void exportPayments()}><Icon name="download" />{exporting ? 'Preparing report…' : 'Export Report'}</button>
+  return <div className="management-payments finance-workspace">
+    <header className="payment-record-header">
+      <Link className="finance-back" href="/management"><Icon name="chevron" />Dashboard</Link>
+      <h1>Payment Records</h1>
+      <div className="payment-header-actions">
+        <Link className="button button--secondary" href="/management/rooms?view=map#room-map-panel"><Icon name="map" />Building Map</Link>
+        <button className="button button--secondary payment-export" type="button" disabled={exporting} onClick={() => void exportPayments()}><Icon name="download" />{exporting ? 'Preparing report…' : 'Export Report'}</button>
+        <button className="button button--primary" type="button" onClick={() => { setCreating(true); setSelected(null); }}>Create Invoice</button>
+      </div>
       {exportError && <p role="alert">{exportError}</p>}
-    </div>} />
-    <section className="payment-summary" aria-label="Payment summary">{[
-      ['Verified This Month',monthlyValue,'Approved payments this month'],
-      ['Collection Rate',rate,'Invoices fully paid'],
-      ['For Verification',summary ? show(summary.pending_payments) : '—','Submissions awaiting review'],
-      ['Overdue Accounts',summary ? show(overview?.overdue || 0) : '—','Invoices past due'],
-    ].map(([title,value,description],index) => <article className={`payment-summary__card${index === 0 ? ' payment-summary__card--highlight' : ''}`} key={title}>
-      <span>{title}</span><strong>{value}</strong><small>{description}</small>
-    </article>)}</section>
+    </header>
+    <section className="finance-statement" aria-label="Payment summary">
+      <div className="finance-statement__main">
+        <small>This month</small>
+        <h2>{monthlyTotals.map((total, index) => <span className="payment-statement-total" key={index}>{total}</span>)}</h2>
+        <p>Verified payments</p>
+      </div>
+      <dl className="finance-statement__figures">
+        <div><dt>Collection rate</dt><dd>{rate}</dd></div>
+        <div><dt>For verification</dt><dd>{summary ? show(summary.pending_payments) : '—'}</dd></div>
+        <div><dt><button className="payment-overdue-link" type="button" onClick={() => { setBalanceView('overdue'); setSelected(null); }}>
+          Overdue invoices <Icon name="chevron" />
+        </button></dt><dd>{overview ? overview.overdue : '—'}</dd></div>
+      </dl>
+    </section>
     {message && <p role="status">{message} <button type="button" onClick={() => void Promise.all([load(), loadSummary()])}>Refresh</button></p>}
-    <div className={`payment-board${selected ? ' payment-board--details-open' : ''}`}><div className="payment-list-column"><div className="payment-filters" aria-label="Payment record filters">
-      <label className="payment-filter payment-filter--search"><Icon name="search" /><input aria-label="Search payment reference or tenant name" placeholder="Search reference or tenant name..." value={search} onChange={event => { setSearch(event.target.value);setPage(1); }} /></label>
-      <FilterDropdown label="Submission month" icon="calendar" value={month} onChange={value => { setMonth(value); setPage(1); }} options={[{ value:'',label:'All Months' }, ...Array.from({ length:12 },(_,index) => { const date = new Date(`${currentMonth}-01T00:00:00Z`); date.setUTCMonth(date.getUTCMonth()-index); return { value:date.toISOString().slice(0,7),label:date.toLocaleString(undefined,{ month:'long',year:'numeric',timeZone:'UTC' }) }; })]} />
-      <FilterDropdown label="Payment status" icon="filter" value={status} onChange={value => { setStatus(value); setPage(1); }} options={[{ value:'',label:'All Statuses' },{ value:'pending',label:'For Review' },{ value:'approved',label:'Verified' },{ value:'rejected',label:'Rejected' }]} />
+    {directoryState === 'failed' && <p role="alert">Invoice and tenant details could not be loaded. <button type="button" onClick={() => setRefresh(value => value + 1)}>Retry</button></p>}
+    <div className="room-tabs payment-view-switch" role="group" aria-label="Payment record views">
+      <button type="button" className={!showBalances ? 'is-active' : ''} aria-pressed={!showBalances}
+        onClick={() => setBalanceView(null)}><Icon name="receipt" />Payment Ledger</button>
+      <button type="button" className={showBalances ? 'is-active' : ''} aria-pressed={showBalances}
+        onClick={() => { if (!showBalances) { setBalanceView('current'); setSelected(null); } }}><Icon name="users" />Tenant Balances</button>
     </div>
-      <section className="payment-table-panel" aria-label="Payment submissions"><div className="payment-table-scroll"><table className="payment-table"><thead><tr><th scope="col">Tenant / Room</th><th scope="col">Amount</th><th scope="col">Submitted</th><th scope="col">Status</th></tr></thead>
+    {showBalances ? <TenantRentBalances key={balanceView} showOverdue={balanceView === 'overdue'} invoices={invoices} tenants={tenants} rooms={rooms} assignments={assignments}
+      revision={revision + refresh} directoryState={directoryState} /> : <div className={`payment-board${selected ? ' payment-board--details-open' : ''}`}>
+      <section className="payment-list-column finance-ledger" aria-labelledby="payment-ledger-title">
+        <div className="finance-ledger__header">
+          <h2 id="payment-ledger-title">Payment ledger</h2>
+          {!loading && <span>{count} {count === 1 ? 'record' : 'records'}</span>}
+          <button className="finance-search-toggle" type="button" aria-expanded={searchOpen}
+            aria-label={searchOpen ? (search ? 'Close and clear payment search' : 'Close payment search') : 'Search payments'}
+            onClick={() => {
+              if (searchOpen && search) { setSearch(''); setPage(1); }
+              setSearchOpen(!searchOpen);
+            }}>{searchOpen ? <CloseIcon /> : <Icon name="search" />}</button>
+        </div>
+        {searchOpen && <label className="payment-filter payment-filter--search"><Icon name="search" />
+          <input aria-label="Search payment reference or tenant name" type="search" placeholder="Search reference or tenant name" value={search}
+            onChange={event => { setSearch(event.target.value); setPage(1); }} />
+        </label>}
+        <div className="payment-filters">
+          <div className="payment-status-filters" role="group" aria-label="Payment status">
+            {statusFilters.map(({ value, label }) => <button type="button" key={value} aria-pressed={status === value}
+              onClick={() => { setStatus(value); setPage(1); }}>{label}</button>)}
+          </div>
+          <FilterDropdown label="Submission month" icon="calendar" value={month} onChange={value => { setMonth(value); setPage(1); }} options={[{ value:'',label:'All Months' }, ...Array.from({ length:12 },(_,index) => { const date = new Date(`${currentMonth}-01T00:00:00Z`); date.setUTCMonth(date.getUTCMonth()-index); return { value:date.toISOString().slice(0,7),label:date.toLocaleString(undefined,{ month:'long',year:'numeric',timeZone:'UTC' }) }; })]} />
+        </div>
+      <section className="payment-table-panel" aria-label="Payment submissions"><div className="payment-table-scroll"><table className="payment-table">{(loading || rows.length > 0) && <thead><tr><th scope="col">Tenant / Room</th><th scope="col">Amount</th><th scope="col">Submitted</th><th scope="col">Status</th></tr></thead>}
         <tbody>{loading && !rows.length ? <tr><td colSpan={4}><DataSkeleton label="Loading payment records" variant="table" /></td></tr> : rows.length ? rows.map(row => <tr key={String(row.id)} onClick={() => { setSelected(row);setCreating(false); }} className={selected?.id === row.id ? 'is-selected' : ''}>
           <td><button type="button" className="payment-row-select" onClick={() => { setSelected(row);setCreating(false); }}><ProfilePhoto key={String(row.tenant_id)} className="payment-tenant-avatar" userId={String(row.tenant_id)} fallback={initials(tenantName(row.tenant_id))} /><span><strong>{tenantName(row.tenant_id)}</strong><small>Room {roomName(row.tenant_id)}</small></span></button></td>
-          <td>{show(row.amount)} {invoiceCurrency(row.invoice_id)}</td><td>{new Date(String(row.created_at)).toLocaleDateString()}<small className="payment-submitted-time">{new Date(String(row.created_at)).toLocaleTimeString(undefined,{ hour:'numeric',minute:'2-digit' })}</small></td><td><span className={`payment-status payment-status--${row.status}`}>{row.status === 'pending' ? 'For Review' : row.status === 'approved' ? 'Verified' : 'Rejected'}</span></td>
-        </tr>) : <tr><td colSpan={4}><div className="payment-empty"><span className="payment-empty__icon"><Icon name="fileSearch" /></span><strong>No payment submissions to display</strong><p>Payment records will appear here when available.</p></div></td></tr>}</tbody>
+          <td>{show(row.amount)} {invoiceCurrency(row.invoice_id)}</td><td>{row.created_at ? submissionDate.format(new Date(String(row.created_at))) : '—'}<small className="payment-submitted-time">{new Date(String(row.created_at)).toLocaleTimeString(undefined,{ hour:'numeric',minute:'2-digit' })}</small></td><td><span className={`payment-status payment-status--${row.status}`}>{row.status === 'pending' ? 'For Review' : row.status === 'approved' ? 'Verified' : 'Rejected'}</span></td>
+        </tr>) : <tr><td colSpan={4}><div className="payment-empty"><span className="payment-empty__icon"><Icon name="fileSearch" /></span><strong>No payment submissions to display</strong><p>{search || status || month ? 'Try another search or change the filters.' : 'Payment records will appear here when available.'}</p></div></td></tr>}</tbody>
       </table></div>{count > 25 && <div className="operational-pagination"><button type="button" disabled={page===1} onClick={() => setPage(page-1)}>Previous</button><span>{page} / {Math.ceil(count/25)}</span><button type="button" disabled={page*25>=count} onClick={() => setPage(page+1)}>Next</button></div>}</section>
-    </div>
+      </section>
     <MobileDetailSurface open={Boolean(selected)} onClose={() => setSelected(null)} title="Payment Details">
     {selected && <section className="payment-details-panel payment-details-panel--selected" aria-labelledby="payment-details-title"><header className="detail-header payment-details-heading"><h2 id="payment-details-title">Payment Details</h2>{selected && <button className="detail-header__close" type="button" aria-label="Close payment details" onClick={() => setSelected(null)}><CloseIcon /></button>}</header>
       <div className="payment-selected-details tenant-payment-details__body">
 
         <div className="payment-detail-identity"><ProfilePhoto key={String(selected.tenant_id)} className="payment-tenant-avatar" userId={String(selected.tenant_id)} fallback={initials(tenantName(selected.tenant_id))} /><div><strong>{tenantName(selected.tenant_id)}</strong><small>Room {roomName(selected.tenant_id)}</small></div><span className={`payment-status payment-status--${selected.status}`}>{statusLabel(selected.status)}</span></div>
+        <Link className="button button--secondary" href={tenantRecordLink(String(selected.tenant_id),
+          assignments.find(row => row.tenant_id === selected.tenant_id && !row.ended_on)?.room_id as string | undefined)}>
+          <Icon name="users" />Open Tenant Account
+        </Link>
         <h3>Payment Information</h3><dl className="payment-information">
           <div><dt>Amount</dt><dd>{show(selected.amount)} {invoiceCurrency(selected.invoice_id)}</dd></div>
           {selected.batch_total != null && Number(selected.batch_total) !== Number(selected.amount) &&
@@ -194,11 +257,12 @@ export function ManagementPaymentsWorkspace({ initialSearch = '' }: { initialSea
       </div>
     </section>}
     </MobileDetailSurface>
+    </div>}
     <ResponsiveOverlay
       open={creating}
       onClose={() => setCreating(false)}
       title="Create invoice"
-      description="Monthly rent is due by the 7th. A prorated first-month bill is due on its coverage start date."
+      description="Monthly rent is due by the 7th. A prorated first-month bill is due on the last day of that month."
       variant="drawer"
     >
       <form className="operational-form payment-detail-form" onSubmit={createInvoice}>
@@ -206,12 +270,12 @@ export function ManagementPaymentsWorkspace({ initialSearch = '' }: { initialSea
         <label>Coverage start<CalendarDateInput name="coverage_start" required /></label>
         <label>Coverage end (six months minus one day)<CalendarDateInput name="coverage_end" required /></label>
         <label>Due date<CalendarDateInput name="due_on" required /></label>
-        <p className="rent-due-policy-hint">For monthly rent, the system sets full-month invoices to the 7th and prorated first-month invoices to their start date.</p>
+        <p className="rent-due-policy-hint">For monthly rent, the system sets full-month invoices to the 7th and prorated first-month invoices to the last day of the month.</p>
         <label>Amount<input name="amount" type="number" min="0.01" step="0.01" required /></label>
         <label>Currency code<input name="currency" maxLength={3} minLength={3} required /></label>
         <label>Note<input name="note" maxLength={500} /></label>
         <div className="ps-overlay__actions"><button className="button button--primary" disabled={busy}>{busy ? 'Creating…' : 'Create Invoice'}</button><button type="button" className="button button--secondary" onClick={() => setCreating(false)}>Cancel</button></div>
       </form>
     </ResponsiveOverlay>
-  </div></div>;
+  </div>;
 }

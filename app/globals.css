@@ -5160,7 +5160,7 @@ button.room-context__person:hover, button.room-context__person:focus-visible { b
 .tenant-profile-page--resident .tenant-profile-summary > button { align-self: flex-end; margin-top: auto; }
 @media (max-width: 800px) {
   .tenant-profile-page--resident .tenant-profile-grid { grid-template-columns: minmax(0, 1fr); }
-  .tenant-profile-page--resident .tenant-profile-summary { order: 0; }
+  .tenant-profile-page--resident .tenant-profile-summary { order: -1; }
   .tenant-profile-page--resident .tenant-profile-forms > .panel { min-height: 0; }
 }
 @media (max-width: 480px) {
