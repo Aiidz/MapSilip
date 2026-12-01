@@ -18,7 +18,7 @@ import { ProfilePhoto, ProfilePhotoUpload } from "../components/ProfilePhoto";
 import { RequestAttachment } from "../components/MaintenanceSubmissionDetails";
 import { fetchOperationRows } from "../lib/workspace-loading";
 
-const requestSummary = ["Total Requests", "Pending", "In Progress", "Urgent Requests"];
+const requestSummary = ["Total Requests", "Pending", "In Progress", "Resolved"];
 const notificationFilters = ["All", "Unread", "Read"];
 
 function initials(name: string) {
@@ -60,7 +60,7 @@ export function CaretakerMaintenance({ initialRoomId, management = false, initia
   const roomFilterRef = useRef<HTMLDivElement>(null);
   const [page,setPage] = useState(1);
   const [count,setCount] = useState(0);
-  const [statusCounts,setStatusCounts] = useState<{ pending:number; in_progress:number } | null>(null);
+  const [statusCounts,setStatusCounts] = useState<{ pending:number; in_progress:number; resolved:number } | null>(null);
   const [summaryVersion,setSummaryVersion] = useState(0);
   const [rows,setRows] = useState<Record<string,unknown>[]>([]);
   const [roomNumbers,setRoomNumbers] = useState<Map<string,string>>(new Map());
@@ -130,11 +130,11 @@ export function CaretakerMaintenance({ initialRoomId, management = false, initia
 
   useEffect(() => {
     let active = true;
-    void Promise.all((['pending','in_progress'] as const).map(async status => {
+    void Promise.all((['pending','in_progress','resolved'] as const).map(async status => {
       const response = await fetch(`/api/operations?resource=maintenance&status=${status}&pageSize=1`);
       if (!response.ok) throw new Error('Summary unavailable');
       return [status,Number((await response.json()).count)] as const;
-    })).then(entries => { if (active) setStatusCounts(Object.fromEntries(entries) as { pending:number; in_progress:number }); })
+    })).then(entries => { if (active) setStatusCounts(Object.fromEntries(entries) as { pending:number; in_progress:number; resolved:number }); })
       .catch(() => { if (active) setStatusCounts(null); });
     return () => { active = false; };
   },[summaryVersion, revision]);
@@ -206,7 +206,7 @@ export function CaretakerMaintenance({ initialRoomId, management = false, initia
     <PageHeader title="Maintenance Heatmap"
       action={<button className="dashboard-export room-management__export" type="button" disabled><Icon name="download" />Export Report</button>} />
     <section className="caretaker-summary caretaker-list-summary" aria-label="Maintenance request summary">
-      {([['Total Requests',count,'Recorded repairs'],['Pending',statusCounts?.pending,'Awaiting action'],['In Progress',statusCounts?.in_progress,'Being handled'],['Urgent Requests',null,'Priority not tracked']] as const).map(([label,value,description]) => <article className="caretaker-summary__card" key={label}>
+      {([['Total Requests',count,'Recorded repairs'],['Pending',statusCounts?.pending,'Awaiting action'],['In Progress',statusCounts?.in_progress,'Being handled'],['Resolved',statusCounts?.resolved,'Completed repairs']] as const).map(([label,value,description]) => <article className="caretaker-summary__card" key={label}>
         <div><h2>{label}</h2><span>{value ?? '—'}</span><p>{description}</p></div>
       </article>)}
     </section>

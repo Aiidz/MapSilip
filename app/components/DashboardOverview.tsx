@@ -43,7 +43,7 @@ export function DashboardOverview({ role, showAccessRequests = false }: { role: 
         ? get('/api/operations?resource=rooms&page=1&pageSize=100')
           .then(async response => response.ok ? response.json() : null).catch(() => null)
         : Promise.resolve(null);
-      const [summary, recentResponse, roomLabels, pendingResponse, progressResponse] = await Promise.all([
+      const [summary, recentResponse, roomLabels, pendingResponse, progressResponse, resolvedResponse] = await Promise.all([
         get('/api/dashboard').then(async response => {
           if (!response.ok) throw new Error();
           const summary = await response.json();
@@ -52,18 +52,20 @@ export function DashboardOverview({ role, showAccessRequests = false }: { role: 
         }), get(`/api/operations?resource=${resource}&page=1&pageSize=8`), roomLabelsPromise,
         role === 'caretaker' ? get('/api/operations?resource=maintenance&status=pending&page=1&pageSize=1') : null,
         role === 'caretaker' ? get('/api/operations?resource=maintenance&status=in_progress&page=1&pageSize=1') : null,
+        role === 'caretaker' ? get('/api/operations?resource=maintenance&status=resolved&page=1&pageSize=1') : null,
       ]);
       if (!request.isCurrent()) return;
       if (!recentResponse.ok) throw new Error();
       const list = await recentResponse.json();
       if (!request.isCurrent()) return;
       if (role === 'caretaker') {
-        if (!pendingResponse?.ok || !progressResponse?.ok) throw new Error();
-        const [pendingList, progressList] = await Promise.all([pendingResponse.json(), progressResponse.json()]);
+        if (!pendingResponse?.ok || !progressResponse?.ok || !resolvedResponse?.ok) throw new Error();
+        const [pendingList, progressList, resolvedList] = await Promise.all([pendingResponse.json(), progressResponse.json(), resolvedResponse.json()]);
         if (!request.isCurrent()) return;
         summary.total_requests = list.count;
         summary.pending_count = pendingList.count;
         summary.in_progress_count = progressList.count;
+        summary.resolved_count = resolvedList.count;
         if (roomLabels?.rows) setRoomNumbers(Object.fromEntries((roomLabels.rows as Row[]).map(room => [String(room.id), String(room.room_number)])));
       }
       setData(summary); setRecent(list.rows.slice(0,8)); setError('');
@@ -116,11 +118,11 @@ export function DashboardOverview({ role, showAccessRequests = false }: { role: 
       ['Total Requests',data ? number(data.total_requests) : '—','Recorded repairs'],
       ['Pending',data ? number(data.pending_count) : '—','Awaiting action'],
       ['In Progress',data ? number(data.in_progress_count) : '—','Being handled'],
-      ['Urgent Requests','—','Priority not tracked'],
+      ['Resolved',data ? number(data.resolved_count) : '—','Completed repairs'],
     ];
     return <div className="caretaker-dashboard"><PageHeader title="Dashboard" />{retry}
       <section className="caretaker-summary" aria-label="Maintenance request summary">{cards.map(([label,value,note]) => <article className="caretaker-summary__card" key={label}>
-        <div><h2>{label}</h2><span>{value}</span><p>{note}</p></div><span className="caretaker-summary__icon" aria-hidden="true"><Icon name="arrow" /></span>
+        <div><h2>{label}</h2><span>{value}</span><p>{note}</p></div>
       </article>)}</section>
       <section className="caretaker-dashboard-recent" aria-labelledby="caretaker-recent-title"><header><h2 id="caretaker-recent-title">Recent Maintenance Requests</h2><Link href="/caretaker/maintenance">View All</Link></header>
         {recent.length ? <div className="caretaker-dashboard-recent__list">{recent.map(row => {
