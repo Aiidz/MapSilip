@@ -6,7 +6,6 @@ import {
   useRef,
   useState,
   type ChangeEvent,
-  type DragEvent,
   type MouseEvent,
 } from 'react';
 import { Icon } from './Icon';
@@ -136,28 +135,6 @@ export function TenantFileDropzone({
     handleFile(file);
   };
 
-  const handleDragOver = (e: DragEvent<HTMLDivElement>) => {
-    e.preventDefault();
-    if (!disabled) setIsDragOver(true);
-  };
-
-  const handleDragLeave = (e: DragEvent<HTMLDivElement>) => {
-    e.preventDefault();
-    setIsDragOver(false);
-  };
-
-  const handleDrop = (e: DragEvent<HTMLDivElement>) => {
-    e.preventDefault();
-    setIsDragOver(false);
-    const file = e.dataTransfer.files?.[0] ?? null;
-    if (!disabled && file && inputRef.current) {
-      const dataTransfer = new DataTransfer();
-      dataTransfer.items.add(file);
-      inputRef.current.files = dataTransfer.files;
-      handleFile(file);
-    }
-  };
-
   const handleRemove = (e: MouseEvent<HTMLButtonElement>) => {
     e.preventDefault();
     e.stopPropagation();
@@ -176,7 +153,12 @@ export function TenantFileDropzone({
         accept={accept}
         required={required && !selectedFile}
         disabled={disabled}
-        className="tenant-file-input--hidden"
+        aria-label={title}
+        hidden={Boolean(selectedFile)}
+        className="tenant-file-picker"
+        onDragOver={() => setIsDragOver(true)}
+        onDragLeave={() => setIsDragOver(false)}
+        onDrop={() => setIsDragOver(false)}
         onChange={onInputChange}
       />
       {selectedFile ? (
@@ -213,19 +195,7 @@ export function TenantFileDropzone({
       ) : (
         <div
           className={`tenant-dropzone${isDragOver ? ' is-dragover' : ''}`}
-          onClick={() => { if (!disabled) inputRef.current?.click(); }}
-          onDragOver={handleDragOver}
-          onDragLeave={handleDragLeave}
-          onDrop={handleDrop}
-          role="button"
-          aria-disabled={disabled}
-          tabIndex={disabled ? -1 : 0}
-          onKeyDown={(e) => {
-            if (!disabled && (e.key === 'Enter' || e.key === ' ')) {
-              e.preventDefault();
-              inputRef.current?.click();
-            }
-          }}
+          aria-hidden="true"
         >
           <svg
             className="tenant-dropzone-icon"

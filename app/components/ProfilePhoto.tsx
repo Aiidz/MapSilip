@@ -1,6 +1,6 @@
 'use client';
 
-import { uploadAttachment } from '../lib/uploads/client';
+import { PHOTO_ACCEPT, uploadAttachment } from '../lib/uploads/client';
 import Image from 'next/image';
 import { useEffect, useRef, useState, type ChangeEvent, type ReactNode } from 'react';
 
@@ -47,7 +47,7 @@ export function ProfilePhotoUpload({ label = 'Change Photo', onUploaded, onBusyC
   }
 
   return <div className="profile-photo-control">
-    <input ref={input} className="sr-only" type="file" accept="image/jpeg,image/png" aria-label="Choose profile photo" onChange={upload} tabIndex={-1} />
+    <input ref={input} className="sr-only" type="file" accept={PHOTO_ACCEPT} aria-label="Choose profile photo" onChange={upload} tabIndex={-1} />
     <button className="button button--secondary" type="button" disabled={busy} onClick={() => input.current?.click()}>{busy ? 'Uploading…' : label}</button>
     {message && <p role="status">{message}</p>}
   </div>;

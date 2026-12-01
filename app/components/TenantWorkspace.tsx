@@ -1,8 +1,8 @@
 'use client';
 
-import { foregroundNotificationReceivedEvent } from '../lib/pwa/foreground';
+import { useAccountRevision } from './useAccountRevision';
 import { manilaToday } from '../lib/room-context.mjs';
-import { uploadAttachment } from '../lib/uploads/client';
+import { ATTACHMENT_ACCEPT, uploadAttachment } from '../lib/uploads/client';
 import { CloseIcon } from "./CloseIcon";
 
 import { DataSkeleton } from './DataSkeleton';
@@ -201,7 +201,7 @@ function SubmissionForm({ kind, invoices, open, onClose, onSaved }: {
               <span>Receipt proof</span>
               <TenantFileDropzone
                 name="file"
-                accept="image/jpeg,image/png,application/pdf"
+                accept={ATTACHMENT_ACCEPT}
                 required
                 title="Choose receipt file"
                 subtitle="Images optimized automatically · PDF up to 2 MB"
@@ -239,7 +239,7 @@ function SubmissionForm({ kind, invoices, open, onClose, onSaved }: {
               <span>Photo or document (optional)</span>
               <TenantFileDropzone
                 name="file"
-                accept="image/jpeg,image/png,image/heic,image/heif,.heic,.heif,application/pdf"
+                accept={ATTACHMENT_ACCEPT}
                 title="Choose photo or document"
                 subtitle="Images optimized automatically · PDF up to 2 MB"
               />
@@ -283,6 +283,7 @@ function SubmissionForm({ kind, invoices, open, onClose, onSaved }: {
 }
 
 export function TenantWorkspace({ kind, concernId }: { kind: Kind; concernId?: string }) {
+  const revision = useAccountRevision();
   const item = settings[kind];
   const [showForm,setShowForm] = useState(false);
   const [filter,setFilter] = useState('All');
@@ -297,7 +298,7 @@ export function TenantWorkspace({ kind, concernId }: { kind: Kind; concernId?: s
   const [concernLinkError, setConcernLinkError] = useState('');
   const [error,setError] = useState('');
   const requests = useRef(createLatestRequest());
-  const load = useCallback(async (openMaintenanceId?: string) => {
+  const load = useCallback(async (openRecordId?: string) => {
     const request = requests.current.start();
     setLoading(true);
     try {
@@ -309,32 +310,29 @@ export function TenantWorkspace({ kind, concernId }: { kind: Kind; concernId?: s
       setRows(value.rows);
       setCount(value.count);
       setError('');
-      if (openMaintenanceId) {
-        let latest = value.rows.find(row => row.id === openMaintenanceId);
+      if (openRecordId) {
+        let latest = value.rows.find(row => row.id === openRecordId);
         // A request can move out of the current status filter while its details are open.
         if (!latest) {
-          const detailQuery = new URLSearchParams({ resource: 'maintenance', recordId: openMaintenanceId });
+          const detailQuery = new URLSearchParams({ resource: kind, recordId: openRecordId });
           const detail = await fetch(`/api/operations?${detailQuery}`, { signal: request.signal, cache: 'no-store' });
           if (!detail.ok) throw new Error();
-          latest = (await detail.json() as { rows: Row[] }).rows[0];
+          latest = (await detail.json() as { rows: Row[] }).rows.find(row => row.id === openRecordId);
         }
-        if (latest && request.isCurrent()) {
-          setSelected(current => current?.id === openMaintenanceId ? latest : current);
+        if (request.isCurrent()) {
+          setSelected(current => current?.id === openRecordId ? latest ?? null : current);
         }
       }
     } catch { if (!request.isCurrent()) return; setError('Records could not be loaded.'); }
     finally { if (request.isCurrent()) setLoading(false); }
   },[kind,page,filter]);
-  useEffect(() => { const activeRequests = requests.current; const timer = window.setTimeout(() => void load(),0); return () => { window.clearTimeout(timer); activeRequests.cancel(); }; },[load]);
-  const openMaintenanceId = kind === 'maintenance' && selected ? String(selected.id) : undefined;
+  const selectedId = useRef<string | undefined>(undefined);
+  useEffect(() => { selectedId.current = selected ? String(selected.id) : undefined; }, [selected]);
   useEffect(() => {
-    if (kind !== 'maintenance') return;
-    function refreshOnMaintenanceUpdate(event: Event) {
-      if ((event as CustomEvent<string>).detail === 'maintenance') void load(openMaintenanceId);
-    }
-    window.addEventListener(foregroundNotificationReceivedEvent, refreshOnMaintenanceUpdate);
-    return () => window.removeEventListener(foregroundNotificationReceivedEvent, refreshOnMaintenanceUpdate);
-  }, [kind, load, openMaintenanceId]);
+    const activeRequests = requests.current;
+    const timer = window.setTimeout(() => void load(selectedId.current), 0);
+    return () => { window.clearTimeout(timer); activeRequests.cancel(); };
+  }, [load, revision]);
   useEffect(() => {
     if (kind !== 'concerns' || !concernId) return;
     const controller = new AbortController();
@@ -366,7 +364,7 @@ export function TenantWorkspace({ kind, concernId }: { kind: Kind; concernId?: s
     fetch('/api/dashboard', { signal: controller.signal }).then(response => response.ok ? response.json() : null)
       .then(value => { if (value && !controller.signal.aborted) setSummary(value); }).catch(() => {});
     return () => controller.abort();
-  },[kind]);
+  },[kind, revision]);
   const roomLabel = String(summary?.room ?? '').trim();
   const invoice = summary?.next_invoice as Row | undefined;
   const selectedInvoice = invoices.find(row => row.id === selected?.invoice_id);

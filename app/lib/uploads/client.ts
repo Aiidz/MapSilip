@@ -1,5 +1,16 @@
 import { IMAGE_TYPES, MAX_SOURCE_BYTES, MAX_UPLOAD_BYTES, uploadSettings } from './policy.mjs';
 
+export const PHOTO_ACCEPT = 'image/jpeg,image/png,image/heic,image/heif,.jpg,.jpeg,.png,.heic,.heif';
+export const ATTACHMENT_ACCEPT = PHOTO_ACCEPT + ',application/pdf';
+
+function loadImage(image: HTMLImageElement, url: string) {
+  return new Promise<void>((resolve, reject) => {
+    image.onload = () => resolve();
+    image.onerror = () => reject(new Error('This image could not be read.'));
+    image.src = url;
+  });
+}
+
 export type UploadPurpose = 'payment' | 'maintenance' | 'profile' | 'contract';
 
 /** Shrink photos before they consume network bandwidth or server memory. */
@@ -14,16 +25,24 @@ export async function prepareUpload(file: File, purpose: UploadPurpose): Promise
     if (file.size > MAX_UPLOAD_BYTES) throw new Error('PDFs must be under 2 MB. Export a smaller PDF and try again.');
     return file;
   }
-  const isIphonePhoto = purpose === 'maintenance' &&
-    (['image/heic', 'image/heif'].includes(file.type.toLowerCase()) ||
-      (!file.type && /\.(heic|heif)$/i.test(file.name)));
-  if (!IMAGE_TYPES.includes(file.type) && !isIphonePhoto) throw new Error('Choose a JPEG, PNG, or supported iPhone photo.');
+  const isIphonePhoto = /^image\/hei[cf](-sequence)?$/i.test(file.type) || /\.hei[cf]$/i.test(file.name);
+  const unnamedTypePhoto = (!file.type || file.type === 'application/octet-stream') && /\.(jpe?g|png)$/i.test(file.name);
+  if (!IMAGE_TYPES.includes(file.type) && !isIphonePhoto && !unnamedTypePhoto) throw new Error('Choose a JPEG, PNG, or iPhone photo.');
   if (file.size > MAX_SOURCE_BYTES) throw new Error('Choose an image under 12 MB.');
-  const url = URL.createObjectURL(file);
-  const image = new Image(); image.decoding = 'async';
+  let url = URL.createObjectURL(file);
+  const image = new Image();
   try {
-    await new Promise<void>((resolve, reject) => { image.onload = () => resolve(); image.onerror = () => reject(new Error(isIphonePhoto ? 'This browser could not open the HEIC photo. Choose a JPEG or PNG image.' : 'This image could not be read.')); image.src = url; });
-    if (!image.naturalWidth || image.naturalWidth * image.naturalHeight > 40_000_000) throw new Error('Image dimensions are too large. Export a smaller image.');
+    try {
+      await loadImage(image, url);
+    } catch (error) {
+      if (!isIphonePhoto) throw error;
+      const { heicTo } = await import('heic-to/csp');
+      const jpeg = await heicTo({ blob: file, type: 'image/jpeg', quality: 0.9 });
+      URL.revokeObjectURL(url);
+      url = URL.createObjectURL(jpeg);
+      await loadImage(image, url);
+    }
+    if (!image.naturalWidth || image.naturalWidth * image.naturalHeight > 50_000_000) throw new Error('Image dimensions are too large. Export a smaller image.');
     const { maxEdge, targetBytes } = uploadSettings(purpose);
     const ratio = Math.min(1, maxEdge / Math.max(image.naturalWidth, image.naturalHeight));
     const canvas = document.createElement('canvas');

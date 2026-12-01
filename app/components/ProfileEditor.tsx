@@ -58,10 +58,10 @@ export function ProfileEditor({ role = 'owner', embedded = false }: { role?: 'ow
       <Panel title="Personal Information">
         <form className="tenant-profile-form tenant-profile-personal-form" onSubmit={save}>
           <label>First Name<input required maxLength={80} autoComplete="given-name" readOnly={!editing} value={names.first} onChange={event => setNames({ ...names, first: event.target.value })} /></label>
-          <label>Email Address<input readOnly type="email" value={profile.email} /></label>
           <label>Middle Name<input maxLength={80} autoComplete="additional-name" readOnly={!editing} value={names.middle} onChange={event => setNames({ ...names, middle: event.target.value })} /></label>
-          <label>Contact Number<PhoneInput maxLength={30} readOnly={!editing} value={draftPhone} onChange={event => setDraftPhone(event.target.value)} /></label>
           <label>Last Name<input maxLength={80} autoComplete="family-name" readOnly={!editing} value={names.last} onChange={event => setNames({ ...names, last: event.target.value })} /></label>
+          <label>Email Address<input readOnly type="email" value={profile.email} /></label>
+          <label>Contact Number<PhoneInput maxLength={30} readOnly={!editing} value={draftPhone} onChange={event => setDraftPhone(event.target.value)} /></label>
           <EmergencyContactFields id="emergency-contact" contact={draftEmergencyContact}
             onChange={setDraftEmergencyContact} readOnly={!editing} tooLong={contactTooLong} />
           <div className="tenant-profile-form-actions">
