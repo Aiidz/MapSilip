@@ -11,6 +11,7 @@ type Props = {
   min?: string;
   max?: string;
   required?: boolean;
+  readOnly?: boolean;
 };
 
 const iso = (date: Date) => [
@@ -21,7 +22,7 @@ const iso = (date: Date) => [
 const monthLabel = new Intl.DateTimeFormat('en-PH', { month: 'long', year: 'numeric' });
 const dayLabel = new Intl.DateTimeFormat('en-PH', { dateStyle: 'full' });
 
-export function CalendarDateInput({ name, value, defaultValue = '', onValueChange, min, max, required }: Props) {
+export function CalendarDateInput({ name, value, defaultValue = '', onValueChange, min, max, required, readOnly }: Props) {
   const id = useId();
   const input = useRef<HTMLInputElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -65,7 +66,7 @@ export function CalendarDateInput({ name, value, defaultValue = '', onValueChang
   }
   return <span className="calendar-date-input">
     <input ref={node => { input.current = node; node?.setCustomValidity(validation(selected)); }}
-      type="text" name={name} value={selected} placeholder="YYYY-MM-DD" required={required}
+      type="text" name={name} value={selected} placeholder="YYYY-MM-DD" required={required} readOnly={readOnly}
       maxLength={10} onChange={event => update(event.target.value)} />
     <button ref={trigger} type="button" className="calendar-date-trigger" popoverTarget={id}
       aria-label="Open calendar" onClick={() => {

@@ -15,6 +15,7 @@ import { ProfilePhoto, ProfilePhotoUpload } from './ProfilePhoto';
 export function ProfileEditor({ role = 'owner', embedded = false }: { role?: 'owner' | 'caretaker' | 'tenant'; embedded?: boolean }) {
   const tenant = role === 'tenant';
   const [profile, setProfile] = useState({ display_name: '', phone: '', emergency_contact: '', email: '' });
+  const [tenantReference, setTenantReference] = useState('');
   const [names, setNames] = useState({ first: '', middle: '', last: '' });
   const [draftPhone, setDraftPhone] = useState('');
   const [draftEmergencyContact, setDraftEmergencyContact] = useState(() => parseEmergencyContact(''));
@@ -28,6 +29,7 @@ export function ProfileEditor({ role = 'owner', embedded = false }: { role?: 'ow
   useEffect(() => { fetch('/api/profile').then(async response => {
     if (!response.ok) throw new Error();
     const value = await response.json();
+    setTenantReference(value.tenant_reference || '');
     const displayName = String(value.display_name || '').trim();
     const nameParts = displayName.split(/\s+/).filter(Boolean);
     setNames({ first: nameParts[0] || '', middle: nameParts.slice(1, -1).join(' '), last: nameParts.length > 1 ? nameParts[nameParts.length - 1] : '' });
@@ -76,7 +78,7 @@ export function ProfileEditor({ role = 'owner', embedded = false }: { role?: 'ow
       </Panel>
     </div><aside className="tenant-profile-summary"><div className="profile-identity"><ProfilePhoto className="tenant-avatar-placeholder" fallback={<Icon name="users" />} />
       <h2>{profile.display_name || 'Profile'}</h2><p>Tenant</p></div>
-      <dl><div><dt>Full Name</dt><dd>{profile.display_name || '—'}</dd></div><div><dt>Email Address</dt><dd>{profile.email || '—'}</dd></div>
+      <dl><div><dt>Tenant ID</dt><dd>{tenantReference || '—'}</dd></div><div><dt>Full Name</dt><dd>{profile.display_name || '—'}</dd></div><div><dt>Email Address</dt><dd>{profile.email || '—'}</dd></div>
         <div><dt>Contact Number</dt><dd>{profile.phone || '—'}</dd></div><div><dt>Account Role</dt><dd>Tenant</dd></div><div><dt>Account Status</dt><dd>Active</dd></div></dl>
       <ProfilePhotoUpload />
     </aside></div>

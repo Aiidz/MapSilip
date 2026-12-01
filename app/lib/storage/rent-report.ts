@@ -18,6 +18,7 @@ export function rentCollectionReport({ tenants, rooms, invoices, payments, month
 }) {
   const cutoff = day.format(now);
   const names = new Map(tenants.map(row => [row.user_id, text(row.display_name)]));
+  const references = new Map(tenants.map(row => [row.user_id, text(row.tenant_reference)]));
   const numbers = new Map(rooms.map(row => [row.id, text(row.room_number)]));
   const byInvoice = new Map(invoices.map(row => [row.id, row]));
   const paymentGroups = new Map<unknown, Row[]>();
@@ -87,7 +88,7 @@ export function rentCollectionReport({ tenants, rooms, invoices, payments, month
       && (!query || [payment.reference_number, names.get(payment.tenant_id)].some(value => text(value).toLocaleLowerCase().includes(query)));
   }).toSorted((a, b) => text(b.created_at).localeCompare(text(a.created_at))).map(payment => {
     const invoice = byInvoice.get(payment.invoice_id)!;
-    return { Tenant: names.get(payment.tenant_id) || 'Name unavailable', Invoice: invoice.id, 'Billing period': billingPeriod(invoice),
+    return { 'Tenant ID': references.get(payment.tenant_id) || '', Tenant: names.get(payment.tenant_id) || 'Name unavailable', Invoice: invoice.id, 'Billing period': billingPeriod(invoice),
       Amount: cents(payment.amount) / 100, Currency: invoice.currency, Submitted: localDate(payment.created_at),
       Method: method[text(payment.method)] ?? payment.method, Reference: payment.reference_number,
       Verification: statuses[text(payment.status)] ?? payment.status, 'Verified on': payment.status === 'approved' ? localDate(payment.reviewed_at) : '' };
@@ -121,13 +122,13 @@ export function rentCollectionReport({ tenants, rooms, invoices, payments, month
     })), report: { period, generated, columns: ['Tenant', 'Room', 'Oldest due date', 'Balance due', 'Overdue amount', 'Pending verification', ...currencyColumn, 'Follow-up status'],
       money: php ? ['Balance due', 'Overdue amount', 'Pending verification'] : [], widths: { 'Follow-up status': 33 } } },
     { name: 'Tenant Balances', rows: balances.sort((a, b) => Number(b.overdue) - Number(a.overdue) || a.due.localeCompare(b.due)).map(row => ({
-      Tenant: row.tenant, Room: row.room, 'Billing period': billingPeriod(row.invoice), Invoice: row.invoice.id,
+      'Tenant ID': references.get(row.invoice.tenant_id) || '', Tenant: row.tenant, Room: row.room, 'Billing period': billingPeriod(row.invoice), Invoice: row.invoice.id,
       'Due date': row.due, Billed: row.billed / 100, Verified: row.paid / 100, 'Balance due': row.balance / 100,
       'Pending verification': row.pending / 100, Currency: row.currency, Status: row.paymentState,
-    })), report: { period, generated, columns: ['Tenant', 'Room', 'Billing period', 'Invoice', 'Due date', 'Billed', 'Verified', 'Balance due', 'Pending verification', ...currencyColumn, 'Status'],
+    })), report: { period, generated, columns: ['Tenant ID', 'Tenant', 'Room', 'Billing period', 'Invoice', 'Due date', 'Billed', 'Verified', 'Balance due', 'Pending verification', ...currencyColumn, 'Status'],
       money: php ? ['Billed', 'Verified', 'Balance due', 'Pending verification'] : [], widths: { Status: 33, Invoice: 39, 'Billing period': 28 } } },
     { name: 'Payment Transactions', rows: transactionRows, report: { period: (month || 'All dates') + ' · Submission date (Manila)', generated,
-      columns: ['Tenant', 'Invoice', 'Billing period', 'Amount', ...currencyColumn, 'Submitted', 'Method', 'Reference', 'Verification', 'Verified on'],
+      columns: ['Tenant ID', 'Tenant', 'Invoice', 'Billing period', 'Amount', ...currencyColumn, 'Submitted', 'Method', 'Reference', 'Verification', 'Verified on'],
       money: php ? ['Amount'] : [], widths: { Invoice: 39, 'Billing period': 28 } } },
   ]);
 }

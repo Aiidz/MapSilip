@@ -115,7 +115,7 @@ export function RoomManagementWorkspace({ initialView = 'map', initialTenantId, 
   const roomNumberOf = (tenantId: unknown) => String(tenantRooms.get(tenantId)?.room_number ?? '').trim().replace(/^room\s+/i, '');
   const people = tenants.filter(tenant => {
     if (filter !== 'all' && filter !== 'rooms' && tenantRooms.get(tenant.user_id)?.floor_label !== filter) return false;
-    return String(tenant.display_name || '').toLowerCase().includes(search.toLowerCase());
+    return `${tenant.display_name || ''} ${tenant.tenant_reference || ''}`.toLowerCase().includes(search.toLowerCase());
   }).sort((a, b) => {
     const roomA = roomNumberOf(a.user_id);
     const roomB = roomNumberOf(b.user_id);
@@ -248,7 +248,7 @@ export function RoomManagementWorkspace({ initialView = 'map', initialTenantId, 
           const roomLabel = roomNumber ? `Room ${roomNumber}` : 'Awaiting room assignment';
           const name = value(filter === 'rooms' ? row.room_number : row.display_name);
           return <button type="button" key={String(row.id || row.user_id)} className="room-list-record" onClick={() => { if (filter==='rooms') { tenantSelection.current += 1;setSelected(row);setForm(null); } else void selectTenant(row); }}>
-          {filter === 'rooms' ? <span className="room-list-avatar">{String((filter==='rooms' ? row.room_number : row.display_name) || '?').slice(0,1).toUpperCase()}</span> : <ProfilePhoto key={String(row.user_id ?? row.id)} className="room-list-avatar" userId={filter === 'rooms' ? undefined : String(row.user_id)} fallback={String((filter==='rooms' ? row.room_number : row.display_name) || '?').slice(0,1).toUpperCase()} />}<span><strong title={name}>{name}</strong><small>{filter==='rooms' ? `${row.floor_label} · ${row.capacity} slots` : roomLabel}</small></span>
+          {filter === 'rooms' ? <span className="room-list-avatar">{String((filter==='rooms' ? row.room_number : row.display_name) || '?').slice(0,1).toUpperCase()}</span> : <ProfilePhoto key={String(row.user_id ?? row.id)} className="room-list-avatar" userId={filter === 'rooms' ? undefined : String(row.user_id)} fallback={String((filter==='rooms' ? row.room_number : row.display_name) || '?').slice(0,1).toUpperCase()} />}<span><strong title={name}>{name}</strong><small>{filter==='rooms' ? `${row.floor_label} · ${row.capacity} slots` : `${row.tenant_reference ? `${row.tenant_reference} · ` : ''}${roomLabel}`}</small></span>
         </button>; })}</div> : <p className="tenant-list-empty">No records to display.</p>}
       </aside>
       <MobileDetailSurface open={Boolean(selected)} onClose={() => { tenantSelection.current += 1; setSelected(null); setForm(null); }} title={movingInSheet ? assignmentTitle : filter === 'rooms' ? 'Room Details' : 'Tenant Details'}>{movingInSheet ? assignmentForm : <section className="tenant-details-panel" aria-labelledby="tenant-details-title"><header className="detail-header payment-details-heading"><h2 id="tenant-details-title">{filter==='rooms'?'Room Details':'Tenant Details'}</h2>{selected && <button type="button" className="detail-header__close" aria-label="Close details" onClick={() => { tenantSelection.current += 1;setSelected(null); }}><CloseIcon /></button>}</header>
@@ -260,7 +260,7 @@ export function RoomManagementWorkspace({ initialView = 'map', initialTenantId, 
               {tenantHistory.error && <p role="alert" className="room-tenant-detail__error">{tenantHistory.error}</p>}
               <div className="room-tenant-detail__grid">
                 <section className="room-tenant-detail__tile"><h3>Personal Information</h3><dl>
-                  <div><dt>Full Name</dt><dd>{value(selected.display_name)}</dd></div><div><dt>Gender</dt><dd>{genderLabel(selected.gender)}</dd></div><div><dt>Contact Number</dt><dd>{value(selected.phone)}</dd></div><div><dt>Email Address</dt><dd>{value(selected.email)}</dd></div>
+                  <div><dt>Tenant ID</dt><dd>{value(selected.tenant_reference)}</dd></div><div><dt>Full Name</dt><dd>{value(selected.display_name)}</dd></div><div><dt>Gender</dt><dd>{genderLabel(selected.gender)}</dd></div><div><dt>Contact Number</dt><dd>{value(selected.phone)}</dd></div><div><dt>Email Address</dt><dd>{value(selected.email)}</dd></div>
                 </dl><hr /><h4>Emergency Contact</h4><dl><div><dt>Name</dt><dd>{value(emergencyContact.name)}</dd></div><div><dt>Relationship</dt><dd>{value(emergencyContact.relationship)}</dd></div><div><dt>Phone Number</dt><dd>{value(emergencyContact.phone)}</dd></div></dl></section>
                 <section className="room-tenant-detail__tile"><h3>Contract Details</h3><dl>
                   <div><dt>Room Assignment</dt><dd>{selectedRoom ? `Room ${value(selectedRoom.room_number)}` : 'Unassigned'}</dd></div><div><dt>Contract Start Date</dt><dd>{value(selectedAssignment?.started_on)}</dd></div><div><dt>Contract End Date</dt><dd>{value(selectedAssignment?.contract_end_on)}</dd></div><div><dt>Monthly Rent</dt><dd>{(selectedAssignment?.contract_monthly_rent ?? selectedRoom?.monthly_rent) == null ? 'Not set' : formatPhp(selectedAssignment?.contract_monthly_rent ?? selectedRoom?.monthly_rent)}</dd></div><div><dt>Account status</dt><dd>{value(selected.status)}</dd></div>

@@ -12,6 +12,7 @@ const paymentColumns = columns('Invoice ID|Payment ID|Tenant ID|Room|Billing fro
 export function* historyReports(snapshot, { capturedAt, period = 'All available history', paths, complete = true }) {
   const byRoom = new Map(snapshot.rooms.map(row => [row.id, row.room_number]));
   const tenants = new Map(snapshot.tenant_profiles.map(row => [row.user_id, row]));
+  const tenantReference = id => tenants.get(id)?.tenant_reference ?? id;
   const assignments = Map.groupBy(snapshot.room_assignments, row => row.tenant_id);
   const payments = Map.groupBy(snapshot.payments, row => row.invoice_id);
   const invoiceIds = new Set(snapshot.invoices.map(row => row.id));
@@ -36,14 +37,14 @@ export function* historyReports(snapshot, { capturedAt, period = 'All available 
       total.billed += billed; total.paid += paid; total.outstanding += outstanding;
       totals.set(invoice.currency, total);
       for (const [index, payment] of (linked.length ? linked : [null]).entries()) {
-        yield [invoice.id, payment?.id, invoice.tenant_id, room(invoice.room_id), invoice.coverage_start,
+        yield [invoice.id, payment?.id, tenantReference(invoice.tenant_id), room(invoice.room_id), invoice.coverage_start,
           invoice.coverage_end, invoice.due_on, index ? null : billed / 100, amount(payment?.amount),
           index ? null : paid / 100, index ? null : outstanding / 100, invoice.currency, outstanding === 0 ? 'Paid' : paid > 0 ? 'Partially paid' : 'Unpaid',
           payment?.status, payment?.method, payment?.reference_number, time(payment?.created_at), file(payment?.attachment_id)];
       }
     }
     for (const payment of snapshot.payments) {
-      if (!invoiceIds.has(payment.invoice_id)) yield [payment.invoice_id, payment.id, payment.tenant_id,
+      if (!invoiceIds.has(payment.invoice_id)) yield [payment.invoice_id, payment.id, tenantReference(payment.tenant_id),
         null,null,null,null,null,amount(payment.amount),null,null,null,null,payment.status,payment.method,
         payment.reference_number,time(payment.created_at),file(payment.attachment_id)];
     }
@@ -61,7 +62,7 @@ export function* historyReports(snapshot, { capturedAt, period = 'All available 
   yield* reportFiles('02_Room_History', 'Room history',
     columns('Room ID|Room|Floor|Capacity|Availability|Assignment ID|Tenant ID|Move-in|Move-out'),
     snapshot.rooms.flatMap(row => (roomAssignments.get(row.id) ?? [null]).map(stay =>
-      [row.id,row.room_number,row.floor_label,row.capacity,row.availability,stay?.id,stay?.tenant_id,stay?.started_on,stay?.ended_on])));
+      [row.id,row.room_number,row.floor_label,row.capacity,row.availability,stay?.id,stay?.tenant_id ? tenantReference(stay.tenant_id) : null,stay?.started_on,stay?.ended_on])));
   yield* maintenanceFiles(snapshot.maintenance_requests);
   yield* reportFiles('04_Concern_History', 'Concern history',
     columns('Concern ID|Submitted (Manila)|Category|Concern details|Status|Response'),
@@ -71,7 +72,7 @@ export function* historyReports(snapshot, { capturedAt, period = 'All available 
   yield* reportFiles('05_Tenant_History', 'Tenant history',
     columns('Tenant ID|Name|Room|Move-in|Move-out|Tenancy status|Original contract path'),
     [...tenantIds].flatMap(id => (assignments.get(id) ?? [null]).map(stay =>
-      [id,tenants.get(id)?.display_name,room(stay?.room_id),stay?.started_on,stay?.ended_on,
+      [tenantReference(id),tenants.get(id)?.display_name,room(stay?.room_id),stay?.started_on,stay?.ended_on,
         stay?.ended_on && tenants.get(id)?.status === 'active' ? 'Previous room' : statusLabel(tenants.get(id)?.status),
         file(stay?.contract_attachment_id)])),
     [], undefined, [

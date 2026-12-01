@@ -1445,12 +1445,16 @@ html {
   .app-shell {
     display: grid;
     height: 100vh;
-    height: 100svh;
+    height: 100dvh;
+    min-height: 0;
+    min-width: 0;
+    grid-template-columns: minmax(0, 1fr);
     grid-template-rows: minmax(0, 1fr);
     overflow: hidden;
   }
   .main-content {
     min-height: 0;
+    min-width: 0;
     overflow-y: auto;
     overscroll-behavior-y: contain;
     padding-bottom: 24px;

@@ -23,10 +23,13 @@ export async function GET(request: NextRequest) {
     if (!data || typeof data !== 'object') throw new BackendError('unavailable');
     if (data.viewer_role === 'owner' && data.residents?.length) {
       const ids = data.residents.map((row: { user_id: string }) => row.user_id);
-      const profiles = await client.from('tenant_profiles').select('user_id,gender').in('user_id', ids);
+      const profiles = await client.from('tenant_profiles').select('user_id,gender,tenant_reference').in('user_id', ids);
       if (profiles.error) throw new BackendError('unavailable');
-      const genders = new Map(profiles.data.map(profile => [profile.user_id, profile.gender]));
-      for (const row of data.residents) row.gender = genders.get(row.user_id) ?? null;
+      const profileById = new Map(profiles.data.map(profile => [profile.user_id, profile]));
+      for (const row of data.residents) {
+        row.gender = profileById.get(row.user_id)?.gender ?? null;
+        row.tenant_reference = profileById.get(row.user_id)?.tenant_reference ?? null;
+      }
     }
     return NextResponse.json(data, { headers: { 'Cache-Control': 'no-store' } });
   } catch (error) {

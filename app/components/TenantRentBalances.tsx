@@ -52,6 +52,7 @@ export function TenantRentBalances({ invoices, tenants, rooms, assignments, revi
 
   const balances = useMemo(() => payments ? tenantRentBalances(invoices, payments, month, today) : [], [invoices, payments, month, today]);
   const names = new Map(tenants.map(tenant => [tenant.user_id, String(tenant.display_name || 'Former tenant')]));
+  const references = new Map(tenants.map(tenant => [tenant.user_id, tenant.tenant_reference]));
   const activeRooms = new Map(assignments.filter(row => !row.ended_on).map(row => [row.tenant_id, String(row.room_id)]));
   const roomNumbers = new Map(rooms.map(room => [room.id, String(room.room_number)]));
   const months = new Set([today.slice(0, 7)]);
@@ -69,7 +70,7 @@ export function TenantRentBalances({ invoices, tenants, rooms, assignments, revi
     const roomId = activeRooms.get(balance.tenantId);
     return { ...balance, roomId, roomNumber: roomNumbers.get(roomId), name: names.get(balance.tenantId) ?? 'Former tenant' };
   }).filter(row => (!status || row.status === status) &&
-    `${row.name} ${row.roomNumber ? `Room ${row.roomNumber}` : ''}`.toLowerCase().includes(search.trim().toLowerCase())
+    `${row.name} ${references.get(row.tenantId) || ''} ${row.roomNumber ? `Room ${row.roomNumber}` : ''}`.toLowerCase().includes(search.trim().toLowerCase())
   ).sort((a, b) => (a.due ?? '9999').localeCompare(b.due ?? '9999') || a.name.localeCompare(b.name));
   const totals = (amounts: typeof balances[number]['amounts'], field: 'paid' | 'outstanding') =>
     amounts.map(amount => new Intl.NumberFormat('en-PH', { style: 'currency', currency: amount.currency }).format(amount[field] / 100)).join(' · ');
@@ -109,7 +110,7 @@ export function TenantRentBalances({ invoices, tenants, rooms, assignments, revi
         <tbody>{loading ? <tr><td colSpan={4}><DataSkeleton label="Loading tenant balances" variant="table" /></td></tr>
           : filtered.length ? filtered.map(row => {
             const roomLabel = row.roomNumber ? `Room ${row.roomNumber.replace(/^room\s+/i, '')}` : 'No current room';
-            const identity = <span><strong>{row.name}</strong><small>{roomLabel}
+            const identity = <span><strong>{row.name}</strong><small>{references.get(row.tenantId) ? `${references.get(row.tenantId)} · ` : ''}{roomLabel}
               {names.has(row.tenantId) && <Icon className="tenant-balance-shortcut" name={row.roomId ? 'map' : 'users'} />}
             </small></span>;
             return <tr key={row.tenantId}>

@@ -12,7 +12,7 @@ type ResourceSpec = { table: string; columns: string; order: string; search: str
 const resources: Record<string, ResourceSpec> = {
   rooms: { table: 'rooms', columns: 'id,room_number,floor_label,capacity,availability,monthly_rent,gender_policy,created_at', order: 'room_number', search: 'room_number', statuses: ['available','reserved','maintenance'] },
   assignments: { table: 'room_assignments', columns: 'id,tenant_id,room_id,started_on,ended_on,contract_attachment_id,contract_end_on,contract_monthly_rent,created_at', order: 'created_at', search: '', statuses: [] },
-  tenants: { table: 'tenant_profiles', columns: 'gender,user_id,display_name,phone,emergency_contact,status,created_at', order: 'created_at', search: 'display_name', statuses: ['active','inactive'] },
+  tenants: { table: 'tenant_profiles', columns: 'gender,user_id,tenant_reference,display_name,phone,emergency_contact,status,created_at', order: 'created_at', search: 'display_name', statuses: ['active','inactive'] },
   accountRequests: { table: 'account_requests', columns: 'id,email,display_name,phone,gender,preferred_room_id,status,created_at,reviewed_at', order: 'created_at', search: 'email', statuses: ['pending','approved','rejected','activated'] },
   invoices: { table: 'invoices', columns: 'id,tenant_id,room_id,coverage_start,coverage_end,due_on,amount,currency,note,created_at', order: 'created_at', search: '', statuses: [] },
   payments: { table: 'payments', columns: 'id,invoice_id,tenant_id,amount,method,cash_recipient,batch_id,batch_total,batch_first,reference_number,attachment_id,status,review_note,created_at,reviewed_at', order: 'created_at', search: 'reference_number', statuses: ['pending','approved','rejected'] },
