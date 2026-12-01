@@ -1,0 +1,30 @@
+.heading {
+  display: flex;
+  align-items: center;
+  gap: .625rem;
+  color: var(--text);
+}
+
+.heading svg {
+  display: block;
+  color: var(--brand-ink);
+}
+
+.period,
+.optionCopy {
+  display: grid;
+  min-width: 0;
+}
+
+.period {
+  gap: 1rem;
+}
+
+.optionCopy {
+  gap: .25rem;
+}
+
+.optionCopy small {
+  color: var(--text-muted);
+  line-height: 1.4;
+}
