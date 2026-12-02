@@ -100,6 +100,8 @@ export async function GET(request: NextRequest) {
     if (tenantId && (!['payments','concerns'].includes(kind) || !tenantIdPattern.test(tenantId))) throw new BackendError('invalid_input');
     const recordId = request.nextUrl.searchParams.get('recordId') ?? '';
     if (recordId && (!['payments','maintenance','concerns','assignments','visits'].includes(kind) || !tenantIdPattern.test(recordId))) throw new BackendError('invalid_input');
+    const submissions = request.nextUrl.searchParams.get('submissions') ?? '';
+    if (submissions && (kind !== 'payments' || submissions !== '1' || recordId)) throw new BackendError('invalid_input');
     const category = request.nextUrl.searchParams.get('category') ?? '';
     const prefixes: Record<string,string> = { payments:'payment:',maintenance:'maintenance:',concerns:'concern:',accounts:'account-request:',visits:'visit:',contracts:'contract-expiry:' };
     if (category && (kind !== 'notifications' || !prefixes[category])) throw new BackendError('invalid_input');
@@ -112,6 +114,7 @@ export async function GET(request: NextRequest) {
     const columns = kind === 'maintenance' ? `${spec.columns},satisfaction_rating,satisfaction_comment`
       : kind === 'visits' ? '*' : spec.columns;
     let query = client.from(spec.table).select(columns, { count: 'exact' });
+    if (submissions) query = query.eq('batch_first', true);
     const period = request.nextUrl.searchParams.get('visitPeriod');
     if (period) {
       if (kind !== 'visits' || !['Upcoming','Past','Cancelled'].includes(period)) throw new BackendError('invalid_input');
@@ -174,6 +177,16 @@ export async function GET(request: NextRequest) {
     const { data, count, error } = result;
     if (error) throw new BackendError('unavailable');
     let rows: unknown[] = (data ?? []) as unknown as Record<string, unknown>[];
+    if (submissions && rows.length) {
+      const submissionsRows = rows as Record<string, unknown>[];
+      const batchIds = submissionsRows.flatMap(row => typeof row.batch_id === 'string' ? [row.batch_id] : []);
+      const parts = await Promise.all(Array.from({ length: Math.ceil(batchIds.length / 50) }, (_, index) =>
+        client.from('payments').select('batch_id,invoice_id').in('batch_id', batchIds.slice(index * 50, index * 50 + 50)).limit(600)));
+      if (parts.some(part => part.error)) throw new BackendError('unavailable');
+      const members = parts.flatMap(part => part.data ?? []);
+      rows = submissionsRows.map(row => ({ ...row, batch_invoice_ids: row.batch_id
+        ? members.filter(member => member.batch_id === row.batch_id).map(member => member.invoice_id) : [] }));
+    }
     if (kind === 'visits' && rows.length) {
       const visits = rows as { id: string; tenant_id: string; visit_on: string; visit_room_id?: string | null;
         visitor_name: string; arrival_time: string | null; departure_time: string | null; purpose: string;

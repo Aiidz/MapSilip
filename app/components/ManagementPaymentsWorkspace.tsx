@@ -69,7 +69,7 @@ export function ManagementPaymentsWorkspace({ initialSearch = '' }: { initialSea
     const request = requests.current.start();
     setLoading(true);
     try {
-      const query = new URLSearchParams({ resource:'payments',page:String(page),search,status,month });
+      const query = new URLSearchParams({ resource:'payments',submissions:'1',page:String(page),search,status,month });
       const result = await fetch(`/api/operations?${query}`, { signal: request.signal });
       if (!result.ok) throw new Error();
       const list = await result.json();
@@ -173,6 +173,18 @@ export function ManagementPaymentsWorkspace({ initialSearch = '' }: { initialSea
     }
     return billingMonth.format(new Date(start));
   };
+  const submissionPeriod = (row: Row) => {
+    if (!isMultiPeriod(row)) return billingPeriod(row.invoice_id);
+    const ids = Array.isArray(row.batch_invoice_ids) ? row.batch_invoice_ids : [];
+    const covered = ids.map(id => invoices.find(invoice => invoice.id === id));
+    if (covered.length < 2 || covered.some(invoice => !invoice?.coverage_start || !invoice.coverage_end)) return 'Billing period unavailable';
+    const starts = covered.map(invoice => String(invoice!.coverage_start)).sort();
+    const ends = covered.map(invoice => String(invoice!.coverage_end)).sort();
+    const start = new Date(`${starts[0]}T00:00:00Z`);
+    const end = new Date(`${ends[ends.length - 1]}T00:00:00Z`);
+    if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || start > end) return 'Billing period unavailable';
+    return billingDate.formatRange(start, end);
+  };
   async function mutate(action: string, data: Record<string,unknown>) {
     const response = await fetch('/api/operations',{ method:'POST',headers:{ 'Content-Type':'application/json' },body:JSON.stringify({ action,data }) });
     if (!response.ok) throw new Error('The change could not be saved. Check the details and try again.');
@@ -261,7 +273,7 @@ export function ManagementPaymentsWorkspace({ initialSearch = '' }: { initialSea
       <section className="payment-table-panel" aria-label="Payment submissions"><div className="payment-table-scroll"><table className="payment-table">{(loading || rows.length > 0) && <thead><tr><th scope="col">Tenant / Room</th><th scope="col">Amount</th><th scope="col">Submitted</th><th scope="col">Status</th></tr></thead>}
         <tbody>{loading && !rows.length ? <tr><td colSpan={4}><DataSkeleton label="Loading payment records" variant="table" /></td></tr> : rows.length ? rows.map(row => <tr key={String(row.id)} onClick={() => { setSelected(row);setCreating(false); }} className={selected?.id === row.id ? 'is-selected' : ''}>
           <td><button type="button" className="payment-row-select" onClick={() => { setSelected(row);setCreating(false); }}><ProfilePhoto key={String(row.tenant_id)} className="payment-tenant-avatar" userId={String(row.tenant_id)} fallback={initials(tenantName(row.tenant_id))} /><span><strong>{tenantName(row.tenant_id)}</strong><small>Room {roomName(row.tenant_id)}</small></span></button></td>
-          <td><strong className="payment-ledger-amount">{paymentAmount(row.amount, row.invoice_id)}</strong><small className="payment-submitted-time">{billingPeriod(row.invoice_id)}</small>{isMultiPeriod(row) && <small className="payment-submitted-time">Multi-period payment</small>}</td><td>{row.created_at ? submissionDate.format(new Date(String(row.created_at))) : '—'}<small className="payment-submitted-time">{new Date(String(row.created_at)).toLocaleTimeString(undefined,{ hour:'numeric',minute:'2-digit' })}</small></td><td><span className={`payment-status payment-status--${row.status}`}>{row.status === 'pending' ? 'For Review' : row.status === 'approved' ? 'Verified' : 'Rejected'}</span></td>
+          <td><strong className="payment-ledger-amount">{paymentAmount(isMultiPeriod(row) ? row.batch_total : row.amount, row.invoice_id)}</strong><small className="payment-submitted-time">{submissionPeriod(row)}</small></td><td>{row.created_at ? submissionDate.format(new Date(String(row.created_at))) : '—'}<small className="payment-submitted-time">{new Date(String(row.created_at)).toLocaleTimeString(undefined,{ hour:'numeric',minute:'2-digit' })}</small></td><td><span className={`payment-status payment-status--${row.status}`}>{row.status === 'pending' ? 'For Review' : row.status === 'approved' ? 'Verified' : 'Rejected'}</span></td>
         </tr>) : <tr><td colSpan={4}><div className="payment-empty"><span className="payment-empty__icon"><Icon name="fileSearch" /></span><strong>No payment submissions to display</strong><p>{search || status || month ? 'Try another search or change the filters.' : 'Payment records will appear here when available.'}</p></div></td></tr>}</tbody>
       </table></div>{count > 25 && <div className="operational-pagination"><button type="button" disabled={page===1} onClick={() => setPage(page-1)}>Previous</button><span>{page} / {Math.ceil(count/25)}</span><button type="button" disabled={page*25>=count} onClick={() => setPage(page+1)}>Next</button></div>}</section>
       </section>
@@ -271,13 +283,11 @@ export function ManagementPaymentsWorkspace({ initialSearch = '' }: { initialSea
 
         <div className="payment-detail-identity"><ProfilePhoto key={String(selected.tenant_id)} className="payment-tenant-avatar" userId={String(selected.tenant_id)} fallback={initials(tenantName(selected.tenant_id))} /><div><strong>{tenantName(selected.tenant_id)}</strong><small>Room {roomName(selected.tenant_id)}</small></div><span className={`payment-status payment-status--${selected.status}`}>{statusLabel(selected.status)}</span></div>
         <div className="payment-period-summary">
-          <span>{selectedBatch ? 'Amount for this period' : 'Payment amount'}</span>
-          <strong>{paymentAmount(selected.amount, selected.invoice_id)}</strong>
-          <span>{billingPeriod(selected.invoice_id, true)}</span>
+          <span>{selectedBatch ? 'Total payment' : 'Payment amount'}</span>
+          <strong>{paymentAmount(selectedBatch ? selected.batch_total : selected.amount, selected.invoice_id)}</strong>
+          <span>{selectedBatch ? submissionPeriod(selected) : billingPeriod(selected.invoice_id, true)}</span>
         </div>
         <h3>Payment Information</h3><dl className="payment-information payment-record-facts">
-          {selected.batch_total != null && Number(selected.batch_total) !== Number(selected.amount) &&
-            <div><dt>Total covered by this proof</dt><dd>{paymentAmount(selected.batch_total, selected.invoice_id)}</dd></div>}
           <div><dt>Payment Method</dt><dd>{selected.method === 'gcash' ? 'GCash' : show(selected.method).replaceAll('_', ' ')}</dd></div>
           <div><dt>Reference Number</dt><dd>{show(selected.reference_number)}</dd></div>
           <div><dt>Payment Date</dt><dd>{submissionDate.format(new Date(String(selected.created_at)))}</dd></div>

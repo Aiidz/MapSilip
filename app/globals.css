@@ -8228,7 +8228,8 @@ button > .close-icon { display: block; width: 18px; height: 18px; flex: 0 0 18px
   /* Let the mobile dashboard scroll with the viewport, including in Safari. */
   .app-shell--management:has(.management-dashboard) {
     display: block;
-    inline-size: 100%;
+    inline-size: 100vw;
+    max-inline-size: 100vw;
     height: auto;
     min-height: 100dvh;
     overflow: visible;
@@ -8236,12 +8237,28 @@ button > .close-icon { display: block; width: 18px; height: 18px; flex: 0 0 18px
   }
   .app-shell--management:has(.management-dashboard) > .main-content {
     inline-size: 100%;
+    max-inline-size: 100%;
     overflow: visible;
+  }
+  .app-shell--management:has(.management-dashboard) .content-wrap,
+  .management-dashboard {
+    inline-size: 100%;
+    max-inline-size: 100%;
+    min-inline-size: 0;
   }
   .management-dashboard .owner-insights {
     grid-template-columns: minmax(0, 1fr);
   }
-  .management-dashboard .analytics-months { min-inline-size: 0; }
+  .management-dashboard .analytics-monthly {
+    min-inline-size: 0;
+    max-inline-size: 100%;
+    overflow: hidden;
+  }
+  .management-dashboard .analytics-months {
+    inline-size: 100%;
+    max-inline-size: 100%;
+    min-inline-size: 0;
+  }
 }
 
 .detail-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
