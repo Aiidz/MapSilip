@@ -22,6 +22,7 @@ export function VisitorFormPreview({
   onClose: () => void;
   onSaved?: () => void;
 }) {
+  const [visitorFields, setVisitorFields] = useState([0]);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [timeWarning, setTimeWarning] = useState('');
@@ -64,7 +65,15 @@ export function VisitorFormPreview({
     event.preventDefault();
     if (busy) return;
     const form = event.currentTarget;
-    const fields = Object.fromEntries(new FormData(form).entries());
+    const formData = new FormData(form);
+    const fields = Object.fromEntries(formData.entries());
+    const names = formData.getAll('visitor_name').map(name => String(name).trim());
+    const visitorName = names.join(' · ');
+    if (names.some(name => name.length < 2 || name.includes('·')) || visitorName.length > 120) {
+      setMessage('Enter each full name separately. The visitor list can be up to 120 characters including separators.');
+      return;
+    }
+    fields.visitor_name = visitorName;
     const actualClock = manilaClock(new Date());
     if (visitDate < actualClock.date || (visitDate === actualClock.date && arrival <= timeValue(actualClock.minute))) {
       setTimeWarning('Choose a future arrival time in Manila time.');
@@ -95,6 +104,7 @@ export function VisitorFormPreview({
         throw new Error('The visit could not be saved. Try again.');
       }
       form.reset();
+      setVisitorFields([0]);
       setArrival(''); setDeparture('');
       setRequestKey(crypto.randomUUID());
       onSaved?.();
@@ -110,18 +120,18 @@ export function VisitorFormPreview({
     <ResponsiveOverlay open={open} onClose={close} title="Plan a visit" variant="dialog">
       <div className="tenant-form-panel tenant-form-panel--bare">
         <form aria-label="Planned visitor details" className="tenant-modal-form" onSubmit={submit}>
-          <label htmlFor="visitor-name">
-            <span>Visitor name</span>
-            <input
-              id="visitor-name"
-              name="visitor_name"
-              type="text"
-              minLength={2}
-              maxLength={120}
-              placeholder="Full name of visitor"
-              required
-            />
-          </label>
+          <fieldset className="visit-guest-fields" disabled={busy}>
+            <legend>Visitors</legend>
+            {visitorFields.map((id, index) => <div className="visit-guest-field" key={id}>
+              <label><span>Visitor {index + 1}</span>
+                <input name="visitor_name" type="text" minLength={2} maxLength={120} placeholder="Full name" required />
+              </label>
+              {index > 0 && <button type="button" className="button button--secondary" aria-label={`Remove visitor ${index + 1}`}
+                onClick={() => setVisitorFields(current => current.filter(field => field !== id))}>Remove</button>}
+            </div>)}
+            {visitorFields.length < 10 && <button type="button" className="button button--secondary"
+              onClick={() => setVisitorFields(current => [...current, current.at(-1)! + 1])}>+ Add visitor</button>}
+          </fieldset>
 
           <label>
             <span>Visit date</span>

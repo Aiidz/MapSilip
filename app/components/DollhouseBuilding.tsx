@@ -109,7 +109,7 @@ function DormRoof() {
   </g>;
 }
 
-export function DollhouseBuilding(props: BuildingRenderProps & { roofVisible: boolean; occupancy: Map<string, number> | null; visitorCounts?: Map<string, number> }) {
+export function DollhouseBuilding(props: BuildingRenderProps & { roofVisible: boolean; occupancy: Map<string, number> | null; visitorCounts?: Map<string, number>; activeVisitRooms?: Set<string> }) {
   const [hoveredRoomId, setHoveredRoomId] = useState<string | null>(null);
   const labels=['1st Floor','2nd Floor','3rd Floor'];
   const inspection=labels.includes(props.selectedFloor ?? '');
@@ -143,7 +143,7 @@ export function DollhouseBuilding(props: BuildingRenderProps & { roofVisible: bo
                 </g>
                 <FloorPlate rooms={floor?.rooms ?? []} floorLabel={label} issues={props.issues} selectedRoomId={props.selectedRoomId}
                   selectedSlotIndex={selected ? props.selectedSlotIndex : null} heatmap={props.heatmap} onSelectRoom={inspection ? props.onSelectRoom : ()=>props.onSelectFloor(label)}
-                  onSelectRoomSpace={selected ? props.onSelectRoomSpace : undefined} roof={props.roofVisible} occupancy={props.occupancy} visitorCounts={props.visitorCounts} showRoomLabels={selected} overview={!inspection} />
+                  onSelectRoomSpace={selected ? props.onSelectRoomSpace : undefined} roof={props.roofVisible} occupancy={props.occupancy} visitorCounts={props.visitorCounts} activeVisitRooms={props.activeVisitRooms} showRoomLabels={selected} overview={!inspection} />
                 {!inspection && <g>
                   <polygon data-dollhouse-side-wall={label} points={poly([[8.7,2.5],[8.7,4.45],[8.7,4.45,sideWallHeight],[8.7,2.5,sideWallHeight]])} fill="#20384b" />
                   <polygon points={poly([[8.7,2.5,-12],[8.7,4.45,-12],[8.7,4.45],[8.7,2.5]])} fill="#9b4742" />

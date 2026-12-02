@@ -204,6 +204,17 @@ export async function GET(request: NextRequest) {
         : { data: [], error: null };
       if (roomError) throw new BackendError('unavailable');
       const byId = new Map(rooms.map(room => [room.id, room]));
+      const { data: requesters } = request.nextUrl.searchParams.get('register') === '1'
+        ? await client.from('tenant_profiles').select('user_id,display_name').in('user_id', [...new Set(visits.map(visit => visit.tenant_id))])
+        : { data: [] };
+      const requesterNames = new Map((requesters ?? []).map(profile => [profile.user_id, profile.display_name]));
+      if (request.nextUrl.searchParams.get('register') === '1') {
+        const { data: names } = await client.rpc('mapsilip_visit_requester_names', { visit_ids: visits.map(visit => visit.id) });
+        for (const item of (names ?? []) as { visit_id: string; requester_name: string }[]) {
+          const visit = visits.find(row => row.id === item.visit_id);
+          if (visit) requesterNames.set(visit.tenant_id, item.requester_name);
+        }
+      }
       rows = visits.map(visit => {
         const roomId = visit.visit_room_id ?? assignments.find(item => item.tenant_id === visit.tenant_id
           && item.started_on <= visit.visit_on && (!item.ended_on || item.ended_on > visit.visit_on))?.room_id;
@@ -212,6 +223,7 @@ export async function GET(request: NextRequest) {
           arrival_time: visit.arrival_time, departure_time: visit.departure_time, purpose: visit.purpose,
           created_at: visit.created_at, cancelled_at: visit.cancelled_at, departed_at: visit.departed_at ?? null,
           tracksDeparture: 'departed_at' in visit, owned: visit.tenant_id === session.identity.userId,
+          requester_name: requesterNames.get(visit.tenant_id) ?? null,
           room: byId.get(roomId ?? '') ?? null,
         };
       });

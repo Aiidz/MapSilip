@@ -3,6 +3,8 @@ import type { BuildingRoom } from './building-map.mjs';
 export type Visit = {
   id: string;
   visitor_name: string;
+  requester_name?: string | null;
+  tenant_id?: string;
   visit_on: string;
   arrival_time: string | null;
   departure_time: string | null;

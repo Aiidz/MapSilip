@@ -27,6 +27,7 @@ import { groupRoomsByFloor, modelFloors, mapRoomSlots, roomSlotIndex, roomDispla
 import { pinchView } from '../lib/map-gestures.mjs';
 import type { BuildingIssue, BuildingRoom } from '../lib/building-map.mjs';
 import Link from 'next/link';
+import { ProfilePhoto } from './ProfilePhoto';
 import { useRouter } from 'next/navigation';
 import { useVisitSchedule } from './useVisitSchedule';
 import { visitPhase, visitTime } from '../lib/visit-schedule';
@@ -86,13 +87,20 @@ export function BuildingMapWorkspace({ role, mode = 'rooms', onOpenRoomRecord, o
     schedule.setDay(value);
     setVisitDateDraft(null);
   }
+  const mapVisits = useMemo(() => schedule.visits.filter(visit => {
+    const phase = visitPhase(visit, schedule.now);
+    return phase === 'Planned' || phase === 'Scheduled now';
+  }), [schedule.visits, schedule.now]);
   const visitCounts = useMemo(() => {
     const counts = new Map<string, number>();
-    for (const visit of schedule.visits) {
+    for (const visit of mapVisits) {
       if (visit.room) counts.set(visit.room.id, (counts.get(visit.room.id) ?? 0) + 1);
     }
     return counts;
-  }, [schedule.visits]);
+  }, [mapVisits]);
+  const activeVisitRooms = new Set(mapVisits.flatMap(visit =>
+    visit.room && visit.arrival_time && visit.departure_time && visitPhase(visit, schedule.now) === 'Scheduled now'
+      ? [visit.room.id] : []));
   const [rooms, setRooms] = useState<BuildingRoom[]>([]);
   const [issues, setIssues] = useState<BuildingIssue[]>([]);
   const [assignments, setAssignments] = useState<Assignment[]>([]);
@@ -321,12 +329,12 @@ export function BuildingMapWorkspace({ role, mode = 'rooms', onOpenRoomRecord, o
     return () => window.removeEventListener('keydown', dismiss);
   }, [hasSelection, isMobile, closeDetails]);
   const detailTitle = visitorLayer ? 'Visit schedule' : heatmap ? 'Maintenance Details' : 'Room Details';
-  const floorVisits = schedule.visits.filter(visit => !selectedFloor || visit.room?.floor_label === selectedFloor);
+  const floorVisits = mapVisits.filter(visit => !selectedFloor || visit.room?.floor_label === selectedFloor);
   function locateRoom(room: BuildingRoom) {
     chooseFloor(room.floor_label);
     setSelectedRoomId(room.id);
   }
-  const roomVisits = schedule.visits.filter(visit => visit.room?.id === selectedRoomId);
+  const roomVisits = mapVisits.filter(visit => visit.room?.id === selectedRoomId);
   const details = (
       <aside className={`building-experience__sheet${selectedRoom || selectedSlotIndex !== null ? ' is-open' : ''}`} aria-label="Room information">
         <div className="building-experience__sheet-head"><div><span>{detailTitle}</span><h3>{selectedRoom ? `Room ${selectedSceneIndex >= 0 ? roomDisplayNumber(selectedRoom.floor_label, selectedSceneIndex) : selectedRoom.room_number}` : selectedSlotIndex !== null ? `Room ${roomDisplayNumber(selectedFloor ?? '', selectedSlotIndex)}` : selectedFloor ?? 'Select a floor'}</h3></div>
@@ -336,9 +344,24 @@ export function BuildingMapWorkspace({ role, mode = 'rooms', onOpenRoomRecord, o
             <h4>{isMobile ? `Room ${selectedSceneIndex >= 0 ? roomDisplayNumber(selectedRoom.floor_label, selectedSceneIndex) : selectedRoom.room_number} · ` : ''}{schedule.day}</h4>
             {schedule.failed ? <p role="alert">Schedule unavailable. <button onClick={schedule.retry}>Retry</button></p>
               : schedule.loading ? <p role="status">Loading visits…</p>
-              : roomVisits.length ? <ul>{roomVisits.map(visit => <li key={visit.id}>
-                <strong>{visit.visitor_name}</strong><span>{visitTime(visit.arrival_time)} – {visitTime(visit.departure_time)}</span>
-                <small>{visitPhase(visit, schedule.now)}</small></li>)}</ul>
+              : roomVisits.length ? <div className="map-visit-cards">{roomVisits.map(visit => {
+                const guests = visit.visitor_name.split(' · ');
+                const planner = visit.requester_name || 'Tenant name unavailable';
+                return <article className="visitor-card" key={visit.id}>
+                  <header><ProfilePhoto className="visitor-avatar" userId={visit.tenant_id} fallback={planner[0]} />
+                    <div><h4>{planner}</h4><span className="visitor-status">{visitPhase(visit, schedule.now)}</span></div>
+                  </header>
+                  <dl className="visitor-register__facts">
+                    <div><dt>Arrival</dt><dd>{visitTime(visit.arrival_time)}</dd></div>
+                    <div><dt>Planned departure</dt><dd>{visitTime(visit.departure_time)}</dd></div>
+                  </dl>
+                  <div className="visitor-card__guests">
+                    <h3>{guests.length === 1 ? 'Visitor' : `Visitors (${guests.length})`}</h3>
+                    <ul>{guests.map((guest, index) => <li key={index}>{guest}</li>)}</ul>
+                  </div>
+                  {visit.purpose && <dl className="visitor-register__purpose"><dt>Visit purpose</dt><dd>{visit.purpose}</dd></dl>}
+                </article>;
+              })}</div>
               : <p>No visits scheduled for this room.</p>}
             <Link href="/management/visitors?view=list">Visitor register →</Link>
           </section> : <><RoomVignette index={selectedSceneIndex} floorLabel={selectedRoom.floor_label} />
@@ -386,7 +409,7 @@ export function BuildingMapWorkspace({ role, mode = 'rooms', onOpenRoomRecord, o
         {loading ? <MapLoading label="Loading building records…" /> : <>
           <DollhouseBuilding floors={displayFloors} selectedFloor={selectedFloor} visibleRooms={visibleRooms} issues={issueMap}
             selectedRoomId={selectedRoomId} selectedSlotIndex={selectedSlotIndex} heatmap={heatmap} zoom={mapZoom} pan={pan}
-            roofVisible={true} visitorCounts={visitorLayer && !schedule.failed && !schedule.loading ? visitCounts : undefined} occupancy={visitorLayer ? null : occupancy} onSelectFloor={chooseFloor} onSelectRoom={chooseRoom} onSelectRoomSpace={chooseRoomSpace}
+            roofVisible={true} activeVisitRooms={visitorLayer ? activeVisitRooms : undefined} visitorCounts={visitorLayer && !schedule.failed && !schedule.loading ? visitCounts : undefined} occupancy={visitorLayer ? null : occupancy} onSelectFloor={chooseFloor} onSelectRoom={chooseRoom} onSelectRoomSpace={chooseRoomSpace}
             onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={pointerUp} />
           {!isMobile && <div className="building-experience__zoom" aria-label="Map zoom controls">
             <button type="button" aria-label="Zoom out" disabled={mapZoom <= minZoom} onClick={() => setZoom(value => Math.max(minZoom, value - zoomStep))}>−</button>

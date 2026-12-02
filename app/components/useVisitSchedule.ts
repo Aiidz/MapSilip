@@ -36,7 +36,7 @@ export function useVisitSchedule(enabled: boolean) {
       const visits: Visit[] = [];
       try {
         for (let page = 1; ; page++) {
-          const params = new URLSearchParams({ resource: 'visits', mapDay: day, pageSize: '100', page: String(page) });
+          const params = new URLSearchParams({ resource: 'visits', register: '1', mapDay: day, pageSize: '100', page: String(page) });
           const response = await fetch(`/api/operations?${params}`, { signal: controller.signal, cache: 'no-store' });
           if (!response.ok) throw new Error();
           const { rows, count } = await response.json() as { rows: Visit[]; count: number };

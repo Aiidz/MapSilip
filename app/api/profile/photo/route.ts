@@ -15,7 +15,14 @@ export async function GET(request: NextRequest) {
     const client = await createSupabaseServerClient();
     const requestedUserId = request.nextUrl.searchParams.get('userId');
     let userId: string;
-    if (requestedUserId) {
+    const visitId = request.nextUrl.searchParams.get('visitId');
+    if (visitId) {
+      if (!userIdPattern.test(visitId)) return new NextResponse(null, { status: 400 });
+      await verifyAuthSession(client.auth);
+      const { data: visit } = await client.from('planned_visits').select('tenant_id').eq('id', visitId).maybeSingle();
+      if (!visit) return new NextResponse(null, { status: 404 });
+      userId = visit.tenant_id;
+    } else if (requestedUserId) {
       if (!userIdPattern.test(requestedUserId)) return NextResponse.json({ error: 'invalid_input' }, { status: 400, headers: { 'Cache-Control': 'private, no-store' } });
       assertStaffAuthEnabled();
       await requireStaffAccess('staff.access.inspect');

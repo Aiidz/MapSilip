@@ -6,7 +6,7 @@ import { useEffect, useRef, useState, type ChangeEvent, type ReactNode } from 'r
 
 const photoUpdated = 'mapsilip-profile-photo-updated';
 
-export function ProfilePhoto({ className, fallback, userId }: { className: string; fallback: ReactNode; userId?: string }) {
+export function ProfilePhoto({ className, fallback, userId, visitId }: { className: string; fallback: ReactNode; userId?: string; visitId?: string }) {
   const [version, setVersion] = useState(0);
   const [loaded, setLoaded] = useState(false);
   useEffect(() => {
@@ -16,7 +16,7 @@ export function ProfilePhoto({ className, fallback, userId }: { className: strin
   }, []);
   return <span className={`${className} profile-photo${loaded ? ' profile-photo--loaded' : ''}`} aria-hidden="true">
     {!loaded && fallback}
-    <Image key={userId} src={`/api/profile/photo?v=${version}${userId ? `&userId=${encodeURIComponent(userId)}` : ''}`} alt="" width={88} height={88} unoptimized
+    <Image key={visitId ?? userId} src={`/api/profile/photo?v=${version}${visitId ? `&visitId=${encodeURIComponent(visitId)}` : userId ? `&userId=${encodeURIComponent(userId)}` : ''}`} alt="" width={88} height={88} unoptimized
       className={loaded ? 'profile-photo__image is-loaded' : 'profile-photo__image'}
       onLoad={() => setLoaded(true)} onError={() => setLoaded(false)} />
   </span>;
