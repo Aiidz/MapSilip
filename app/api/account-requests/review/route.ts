@@ -34,6 +34,7 @@ export async function POST(request: NextRequest) {
     }
 
     if (contract_attachment_id != null && (typeof contract_attachment_id !== 'string' || !/^[0-9a-f-]{36}$/i.test(contract_attachment_id))) throw new BackendError('invalid_input');
+    if (decision === 'approved' && !contract_attachment_id) throw new BackendError('invalid_input');
     const startDate = decision === 'approved' ? (started_on ?? manilaToday()) : null;
     const endDate = decision === 'approved' ? contractEndDate(startDate, contract_end_on) : null;
     if (decision === 'approved' && !endDate) throw new BackendError('invalid_input');

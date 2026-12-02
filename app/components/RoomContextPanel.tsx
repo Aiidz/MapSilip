@@ -9,6 +9,7 @@ import { ProfilePhoto } from './ProfilePhoto';
 import { DataSkeleton } from './DataSkeleton';
 
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import Link from 'next/link';
 import { Icon } from './Icon';
 import type { RoomContext, RoomMaintenance, RoomResident } from '../lib/room-context.mjs';
 import { assignableTenants, manilaToday, partitionRoomActivity } from '../lib/room-context.mjs';
@@ -156,7 +157,12 @@ export function RoomContextPanel({ roomId, role, onChanged, presentation = 'acti
     {error && <p role="alert">{error} <button type="button" onClick={() => void load()}>Retry</button></p>}
     {message && <p role="status">{message}</p>}
     {selectedResident && viewerRole === 'owner' ? <section className="room-context__profile" aria-label="Tenant profile">
-      <button className="room-context__back" type="button" onClick={() => setSelectedResidentId(null)}>← Room details</button>
+      <div className="room-context__profile-actions">
+        <button className="room-context__back" type="button" onClick={() => setSelectedResidentId(null)}>← Room details</button>
+        <Link className="room-context__full-profile" href={`/management/rooms?view=tenants&tenant=${encodeURIComponent(selectedResident.user_id)}`}>
+          Full profile <Icon name="arrow" />
+        </Link>
+      </div>
       <div className="room-context__person"><ProfilePhoto key={selectedResident.user_id} className="room-context__avatar" userId={selectedResident.user_id} fallback={initials(selectedResident.display_name)} /><div><h4>{selectedResident.display_name}</h4><small>{status(selectedResident.status)}</small></div></div>
       <dl className="room-context__details"><div><dt>Tenant ID</dt><dd>{text(selectedResident.tenant_reference)}</dd></div><div><dt>Email</dt><dd>{text(selectedResident.email)}</dd></div><div><dt>Phone</dt><dd>{text(selectedResident.phone)}</dd></div>
         <div><dt>Gender</dt><dd>{genderLabel(selectedResident.gender)}</dd></div><div><dt>Emergency contact</dt><dd>{text(selectedResident.emergency_contact)}</dd></div><div><dt>Room</dt><dd>{displayRoomNumber ?? context.room.room_number}</dd></div><div><dt>Status</dt><dd>{status(selectedResident.status)}</dd></div></dl>

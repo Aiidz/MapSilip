@@ -2240,6 +2240,11 @@ button.room-context__person:hover, button.room-context__person:focus-visible { b
 .room-context__history { display: grid; gap: 6px; padding-top: 12px; }
 .room-context__history h5 { margin: 10px 0 2px; font-size: 12px; }
 .room-context__profile { display: grid; gap: 12px; }
+.room-context__profile-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.room-context__profile-actions .room-context__back { width: auto; }
+.room-context__full-profile { display: inline-flex; min-height: 40px; align-items: center; justify-content: center; gap: 5px; padding: 0 10px; border: 1px solid var(--border); border-radius: 9px; color: var(--text); background: var(--surface-soft); font-size: 11px; font-weight: 700; text-decoration: none; white-space: nowrap; }
+.room-context__full-profile:hover { border-color: var(--border-strong); }
+.room-context__full-profile svg { width: 14px; height: 14px; }
 .room-context__profile .room-context__person { background: transparent; border: 0; padding: 0; }
 .room-context__profile h4 { margin: 0; font-size: 14.5px; }
 .room-context__details { display: grid; gap: 6px; margin: 0; }
@@ -9015,6 +9020,14 @@ body:has(.onboarding-overlay[open]) :is(.mobile-nav, .mobile-topbar, .tenant-too
 .payment-view-switch button { min-height: 44px; }
 .tenant-rent-balances a.payment-row-select { text-decoration: none; }
 .tenant-rent-balances a.payment-row-select:hover strong { text-decoration: underline; }
+.management-payments .balance-details { min-height: 0; gap: 12px; }
+.balance-details .payment-period-summary[data-current="true"] { border-color: var(--brand); }
+.balance-details__period { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; }
+.management-payments .balance-details__period h3 { margin: 0; font-size: .9rem; }
+.balance-details .payment-information { margin: 8px 0 0; }
+.balance-details small { color: var(--text-muted); }
+.balance-details__links { display: flex; flex-wrap: wrap; gap: 8px; }
+.balance-details__links a { flex: 1 1 auto; min-height: 44px; }
 .management-payments .payment-ledger-amount { font-weight: 700; font-variant-numeric: tabular-nums; }
 .management-payments .payment-table tr:has(.payment-ledger-amount) > td { padding-block: 9px; line-height: 1.4; }
 .management-payments .payment-table tr:has(.payment-ledger-amount) .payment-submitted-time { margin-top: 3px; }

@@ -59,7 +59,8 @@ test('account submission succeeds without an external email provider', async () 
 
 for (const decision of ['approved', 'rejected']) {
   test(`${decision} account decisions succeed without external email delivery`, async () => {
-    const response = await handler('app/api/account-requests/review/route.ts')({ id, decision, room_id: roomId, note: 'No vacancy' });
+    const response = await handler('app/api/account-requests/review/route.ts')({ id, decision, room_id: roomId, note: 'No vacancy',
+      contract_attachment_id: decision === 'approved' ? '33333333-3333-4333-8333-333333333333' : null });
     assert.equal(response.status, 200);
     const result = await response.json();
     assert.equal(result.state, decision);

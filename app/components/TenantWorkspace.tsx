@@ -59,7 +59,7 @@ function SubmissionForm({ kind, invoices, open, onClose, onSaved }: {
   const sortedInvoices = [...invoices].sort((a, b) => String(a.coverage_start).localeCompare(String(b.coverage_start)));
   const currentMonth = manilaToday().slice(0, 7);
   const currentInvoice = sortedInvoices.find(row => String(row.coverage_start).startsWith(currentMonth));
-  const selectedIds = invoiceIds ?? (currentInvoice ? [String(currentInvoice.id)] : []);
+  const selectedIds = invoiceIds ?? (sortedInvoices.length ? [String(sortedInvoices[0].id)] : []);
   const selectedInvoices = sortedInvoices.filter(row => selectedIds.includes(String(row.id)));
   const amountInCentavos = selectedInvoices.reduce((total, row) => total + Math.round(Number(row.amount) * 100), 0);
 
@@ -144,11 +144,11 @@ function SubmissionForm({ kind, invoices, open, onClose, onSaved }: {
                   {sortedInvoices.map(row => {
                     const id = String(row.id);
                     const checked = selectedIds.includes(id);
+                    const index = sortedInvoices.findIndex(invoice => String(invoice.id) === id);
                     return <label key={id} className="tenant-payment-period">
-                      <input type="checkbox" checked={checked} disabled={!checked && selectedInvoices.length >= 12}
+                      <input type="checkbox" checked={checked} disabled={!checked && index >= 12}
                         onChange={event => {
-                          const add = event.target.checked;
-                          setInvoiceIds(add ? [...selectedIds, id] : selectedIds.filter(value => value !== id));
+                          setInvoiceIds(sortedInvoices.slice(0, event.target.checked ? index + 1 : index).map(invoice => String(invoice.id)));
                           setRequestKey(crypto.randomUUID());
                         }} />
                       <span><strong>{paymentMonth(row.coverage_start)}</strong>
@@ -292,6 +292,7 @@ export function TenantWorkspace({ kind, concernId }: { kind: Kind; concernId?: s
   const [count,setCount] = useState(0);
   const [selected,setSelected] = useState<Row | null>(null);
   const [invoices,setInvoices] = useState<Row[]>([]);
+  const [pendingInvoices,setPendingInvoices] = useState<Set<string>>(() => new Set());
   const [unavailableInvoices,setUnavailableInvoices] = useState<Set<string>>(() => new Set());
   const [summary,setSummary] = useState<Row | null>(null);
   const [loading,setLoading] = useState(true);
@@ -356,6 +357,7 @@ export function TenantWorkspace({ kind, concernId }: { kind: Kind; concernId?: s
         .then(([invoiceRows, paymentRows]) => {
           if (controller.signal.aborted) return;
           setInvoices(invoiceRows);
+          setPendingInvoices(new Set(paymentRows.filter(row => row.status === 'pending').map(row => String(row.invoice_id))));
           setUnavailableInvoices(new Set(paymentRows.filter(row => row.status === 'approved' || row.status === 'pending')
             .map(row => String(row.invoice_id))));
         })
@@ -369,16 +371,22 @@ export function TenantWorkspace({ kind, concernId }: { kind: Kind; concernId?: s
   const invoice = summary?.next_invoice as Row | undefined;
   const selectedInvoice = invoices.find(row => row.id === selected?.invoice_id);
   const paymentStatus = (status: unknown) => status === 'approved' ? 'Verified' : status === 'pending' ? 'Under Review' : status === 'rejected' ? 'Rejected' : pretty(status);
+  const firstPendingPeriod = invoices.filter(row => pendingInvoices.has(String(row.id)) && row.currency === 'PHP')
+    .map(row => String(row.coverage_start)).sort()[0];
   return <div className={`tenant-workspace tenant-workspace--${kind}`}>
     <PageHeader title={item.title} description={item.description} />
     <SubmissionForm
       key={kind}
       kind={kind}
-      invoices={invoices.filter(row => !unavailableInvoices.has(String(row.id)) && row.currency === 'PHP')}
+      invoices={invoices.filter(row => !unavailableInvoices.has(String(row.id)) && row.currency === 'PHP' &&
+        (!firstPendingPeriod || String(row.coverage_start) < firstPendingPeriod))}
       open={showForm}
       onClose={() => setShowForm(false)}
       onSaved={paidInvoiceIds => {
-        if (paidInvoiceIds) setUnavailableInvoices(current => new Set([...current, ...paidInvoiceIds]));
+        if (paidInvoiceIds) {
+          setUnavailableInvoices(current => new Set([...current, ...paidInvoiceIds]));
+          setPendingInvoices(current => new Set([...current, ...paidInvoiceIds]));
+        }
         setShowForm(false);
         void load();
       }}
