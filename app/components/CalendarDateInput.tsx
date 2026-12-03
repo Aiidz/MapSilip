@@ -9,6 +9,7 @@ type Props = {
   defaultValue?: string;
   onValueChange?: (value: string) => void;
   min?: string;
+  isDateAllowed?: (day: string) => boolean;
   max?: string;
   required?: boolean;
   readOnly?: boolean;
@@ -22,7 +23,7 @@ const iso = (date: Date) => [
 const monthLabel = new Intl.DateTimeFormat('en-PH', { month: 'long', year: 'numeric' });
 const dayLabel = new Intl.DateTimeFormat('en-PH', { dateStyle: 'full' });
 
-export function CalendarDateInput({ name, value, defaultValue = '', onValueChange, min, max, required, readOnly }: Props) {
+export function CalendarDateInput({ name, value, defaultValue = '', onValueChange, min, max, required, readOnly, isDateAllowed }: Props) {
   const id = useId();
   const input = useRef<HTMLInputElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -34,12 +35,13 @@ export function CalendarDateInput({ name, value, defaultValue = '', onValueChang
   const dates = Array.from({ length: 42 }, (_, i) =>
     new Date(first.getFullYear(), first.getMonth(), i - first.getDay() + 1));
   const today = iso(new Date());
-  const allowed = (day: string) => (!min || day >= min) && (!max || day <= max);
+  const allowed = (day: string) => (!min || day >= min) && (!max || day <= max) && (isDateAllowed?.(day) ?? true);
   const validation = (day: string) => {
     if (!day) return '';
     const parsed = new Date(day + 'T12:00:00');
     if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || Number.isNaN(parsed.getTime()) || iso(parsed) !== day) return 'Enter a valid date in YYYY-MM-DD format.';
-    return allowed(day) ? '' : 'Choose a date within the allowed range.';
+    if ((min && day < min) || (max && day > max)) return 'Choose a date within the allowed range.';
+    return allowed(day) ? '' : 'Choose an available date.';
   };
   function update(day: string) {
     input.current?.setCustomValidity(validation(day));

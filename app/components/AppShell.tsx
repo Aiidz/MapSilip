@@ -25,6 +25,7 @@ const navigation: Record<Area, NavItem[]> = {
     { label: "Concerns & Suggestions", href: "/tenant/concerns", icon: "sparkles", mobileLabel: "Concerns" },
     { label: "Notifications", href: "/tenant/notifications", icon: "bell" },
     { label: "Visitors", href: "/tenant/visitors", icon: "calendar" },
+    { label: "Rules & Regulations", href: "/tenant/rules", icon: "shield" },
     { label: "More", href: "/tenant/more", icon: "more" },
   ],
   management: [

@@ -1,5 +1,7 @@
 'use client';
 
+import { isVisitDay, timeMinutes, type VisitPolicy } from '../lib/dorm-rules';
+
 import { useEffect, useRef, useState, type FormEvent, type PointerEvent } from 'react';
 import { Icon } from './Icon';
 import { CalendarDateInput } from './CalendarDateInput';
@@ -132,10 +134,12 @@ export function VisitorFormPreview({
   open,
   onClose,
   onSaved,
+  policy,
 }: {
   open: boolean;
   onClose: () => void;
   onSaved?: () => void;
+  policy: VisitPolicy;
 }) {
   const [visitorFields, setVisitorFields] = useState([0]);
   const [busy, setBusy] = useState(false);
@@ -153,12 +157,16 @@ export function VisitorFormPreview({
     return () => { window.clearTimeout(refresh); window.clearInterval(timer); };
   }, [open]);
   const clock = manilaClock(now);
-  const tomorrow = new Date(`${clock.date}T00:00:00Z`);
-  tomorrow.setUTCDate(tomorrow.getUTCDate() + 1);
-  const minimumDate = clock.minute >= 21 * 60 + 59 ? tomorrow.toISOString().slice(0, 10) : clock.date;
-  const firstArrival = visitDate === clock.date ? Math.max(540, clock.minute + 1) : 540;
+  const firstDay = new Date(`${clock.date}T00:00:00Z`);
+  const opens = timeMinutes(policy.opens);
+  const closes = timeMinutes(policy.closes);
+  if (clock.minute >= closes - 1) firstDay.setUTCDate(firstDay.getUTCDate() + 1);
+  while (!isVisitDay(firstDay.toISOString().slice(0, 10), policy)) firstDay.setUTCDate(firstDay.getUTCDate() + 1);
+  const minimumDate = firstDay.toISOString().slice(0, 10);
+  const validDate = visitDate >= minimumDate && isVisitDay(visitDate, policy);
+  const firstArrival = visitDate === clock.date ? Math.max(opens, clock.minute + 1) : opens;
   useEffect(() => {
-    if (open && visitDate < minimumDate) {
+    if (open && !validDate) {
       const timer = window.setTimeout(() => {
         setVisitDate(minimumDate);
         setArrival('');
@@ -166,7 +174,7 @@ export function VisitorFormPreview({
       }, 0);
       return () => window.clearTimeout(timer);
     }
-  }, [open, visitDate, minimumDate]);
+  }, [open, validDate, minimumDate]);
 
   function close() {
     setMessage('');
@@ -194,8 +202,8 @@ export function VisitorFormPreview({
       setNow(new Date());
       return;
     }
-    if (arrival < '09:00' || arrival >= '22:00' || departure <= '09:00' || departure > '22:00') {
-      setTimeWarning('This time is unavailable. Visitors are allowed from 9:00 AM to 10:00 PM.');
+    if (!isVisitDay(visitDate, policy) || arrival < policy.opens || arrival >= policy.closes || departure > policy.closes) {
+      setTimeWarning('Choose an available date and times within visiting hours.');
       return;
     }
     if (departure <= arrival) {
@@ -254,17 +262,18 @@ export function VisitorFormPreview({
               value={visitDate}
               onValueChange={date => { setVisitDate(date); setArrival(''); setDeparture(''); setTimeWarning(''); }}
               min={minimumDate}
+              isDateAllowed={date => isVisitDay(date, policy)}
               readOnly
               required
             />
           </label>
 
           <div className="tenant-form-row">
-            <VisitTimePicker key={visitDate} label="Planned arrival" name="arrival_time" value={arrival} min={firstArrival} max={1319}
-              disabled={visitDate < minimumDate || busy} onChange={value => { setArrival(value); setDeparture(''); setTimeWarning(''); }} />
+            <VisitTimePicker key={visitDate} label="Planned arrival" name="arrival_time" value={arrival} min={firstArrival} max={closes - 1}
+              disabled={!validDate || busy} onChange={value => { setArrival(value); setDeparture(''); setTimeWarning(''); }} />
             <VisitTimePicker key={`${visitDate}/${arrival}`} label="Planned departure" name="departure_time" value={departure}
-              min={arrival ? Number(arrival.slice(0, 2)) * 60 + Number(arrival.slice(3)) + 1 : 541} max={1320}
-              disabled={!arrival || busy} onChange={value => { setDeparture(value); setTimeWarning(''); }} />
+              min={arrival ? timeMinutes(arrival) + 1 : opens + 1} max={closes}
+              disabled={!validDate || !arrival || busy} onChange={value => { setDeparture(value); setTimeWarning(''); }} />
           </div>
 
           {timeWarning && <p role="alert">{timeWarning}</p>}

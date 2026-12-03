@@ -30,6 +30,12 @@ const links = [
     icon: "calendar" as const,
   },
   {
+    title: "Rules & Regulations",
+    description: "Visiting hours, dorm contacts, and everyday guidelines.",
+    href: "/tenant/rules",
+    icon: "shield" as const,
+  },
+  {
     title: "Settings",
     description: "Manage device notifications.",
     href: "/tenant/settings",

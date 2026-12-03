@@ -1,5 +1,7 @@
 'use client';
 
+import Link from 'next/link';
+import { defaultRules, isVisitDay, type VisitPolicy } from '../lib/dorm-rules';
 import { useAccountRevision } from './useAccountRevision';
 import { useCallback, useEffect, useState } from 'react';
 import { EmptyState, PageHeader } from './ui';
@@ -14,7 +16,7 @@ import { useVisitClock } from './useVisitSchedule';
 
 const visitDateLabel = new Intl.DateTimeFormat('en-PH', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
 
-export function VisitorsWorkspace({ tenant = false, visitId, embedded = false }: { tenant?:boolean; visitId?:string; embedded?: boolean }) {
+export function VisitorsWorkspace({ tenant = false, visitId, embedded = false, planOnLoad = false, policy = defaultRules }: { tenant?:boolean; visitId?:string; embedded?: boolean; planOnLoad?: boolean; policy?: VisitPolicy }) {
   const revision = useAccountRevision();
   const now = useVisitClock();
   const [rows,setRows] = useState<(Visit & { tenant_id?: string; requester_name?: string | null })[]>([]);
@@ -25,7 +27,7 @@ export function VisitorsWorkspace({ tenant = false, visitId, embedded = false }:
   const [busy,setBusy] = useState('');
   const [query,setQuery] = useState('');
   const [filter,setFilter] = useState('All');
-  const [formOpen,setFormOpen] = useState(false);
+  const [formOpen,setFormOpen] = useState(planOnLoad);
   const load = useCallback(async (signal?:AbortSignal) => {
     setLoading(true);
     try {
@@ -59,6 +61,7 @@ export function VisitorsWorkspace({ tenant = false, visitId, embedded = false }:
   }
   return <div className={tenant ? "visitors-workspace tenant-visitor-list" : "visitors-workspace visitor-register"}>
     {!embedded && <PageHeader title="Visitors" description={tenant ? 'Plan time with the people you’re expecting.' : 'Keep track of planned visits to the dormitory.'} action={tenant && <button className="button button--primary" onClick={()=>setFormOpen(true)}><Icon name="users" />Plan a visit</button>} />}
+    {tenant && <Link className="dorm-guide-link" href="/tenant/rules">Visiting hours &amp; dorm rules →</Link>}
     <div className="visitors-toolbar"><label className="notifications-search"><Icon name="search" /><span className="sr-only">Search visitors</span><input type="search" placeholder="Search visitors…" value={query} onChange={event=>{setQuery(event.target.value);setPage(1);}} /></label>
       <div className="visitors-tabs" aria-label="Filter visits">{['All','Upcoming','Past','Cancelled'].map(label=><button key={label} aria-pressed={filter===label} onClick={()=>{setFilter(label);setPage(1);}}>{label === 'Upcoming' ? 'Today & later' : label === 'Past' ? 'Earlier' : label}</button>)}</div>
     </div>
@@ -70,8 +73,8 @@ export function VisitorsWorkspace({ tenant = false, visitId, embedded = false }:
         const canCancel = tenant && row.owned && phase === 'Planned';
         const canCheckOut = tenant && row.owned && row.tracksDeparture
           && (phase === 'Scheduled now' || phase === 'Departure unconfirmed');
-        const canExtend = canCheckOut && row.departure_time && row.departure_time < '22:00'
-          && now < Date.parse(`${row.visit_on}T22:00:00+08:00`);
+        const canExtend = canCheckOut && row.departure_time && row.departure_time.slice(0, 5) < policy.closes
+          && isVisitDay(row.visit_on, policy) && now < Date.parse(`${row.visit_on}T${policy.closes}:00+08:00`);
         const heading = row.requester_name || (row.owned ? 'You' : tenant ? 'Roommate' : 'Tenant name unavailable');
         const guests = row.visitor_name.split(' · ');
         return <article className="visitor-card" key={row.id}>
@@ -100,7 +103,7 @@ export function VisitorsWorkspace({ tenant = false, visitId, embedded = false }:
               event.preventDefault();
               void confirmDeparture(row.id, String(new FormData(event.currentTarget).get('until')));
             }}>
-              <label>New departure time <input type="time" name="until" max="22:00" required /></label>
+              <label>New departure time <input type="time" name="until" max={policy.closes} required /></label>
               <button className="button button--secondary" disabled={Boolean(busy)}>Extend visit</button>
             </form>
           </details>}
@@ -109,6 +112,6 @@ export function VisitorsWorkspace({ tenant = false, visitId, embedded = false }:
       {!rows.length && !error && <EmptyState title="No visits to display" description={filter==='All' ? 'Planned visitors will appear here.' : 'No visits match this filter.'} icon="users" />}
     </section>}
     {count>25 && <div className="operational-pagination"><button disabled={page===1||loading} onClick={()=>setPage(page-1)}>Previous</button><span>Page {page} of {Math.ceil(count/25)}</span><button disabled={page*25>=count||loading} onClick={()=>setPage(page+1)}>Next</button></div>}
-    {tenant && <VisitorFormPreview open={formOpen} onClose={()=>setFormOpen(false)} onSaved={()=>void load()} />}
+    {tenant && <VisitorFormPreview policy={policy} open={formOpen} onClose={()=>setFormOpen(false)} onSaved={()=>void load()} />}
   </div>;
 }
