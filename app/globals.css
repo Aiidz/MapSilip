@@ -9525,10 +9525,13 @@ body:has(.onboarding-overlay[open]) :is(.mobile-nav, .mobile-topbar, .tenant-too
   .dorm-guide__topics, .dorm-guide__contacts { grid-template-columns: minmax(0, 1fr); }
 }
 
-.room-tenant-detail__document.room-contract-upload {
+.room-contract-upload {
   display: grid;
   gap: 8px;
-  padding: 12px;
+  min-width: 0;
 }
-.room-contract-upload label { display: grid; gap: 6px; min-width: 0; }
-.room-contract-upload input { min-width: 0; max-width: 100%; }
+.room-contract-upload .access-review__upload { min-height: 68px; padding: 12px; }
+.room-contract-upload .access-review__upload:hover { border-color: var(--brand-ink); }
+.room-contract-upload .access-review__upload small { overflow-wrap: anywhere; }
+.room-contract-upload .access-review__upload input:disabled { cursor: wait; }
+.room-contract-upload [role="alert"] { margin: 0; overflow-wrap: anywhere; }
