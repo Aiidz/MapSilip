@@ -211,10 +211,10 @@ function SubmissionForm({ kind, invoices, open, onClose, onSaved }: {
               <strong>Pay with GCash</strong>
               {/* Serve the original QR pixels without Next image optimization. */}
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src="/api/paymentqr" alt="GCash merchant QR" width={280}
-                style={{ display: qrReady ? 'block' : 'none', maxWidth: '100%', height: 'auto' }}
+              <img src="/api/paymentqr" alt="GCash merchant QR"
+                style={{ display: qrReady ? 'block' : 'none', width: '100%', height: 'auto', borderRadius: '12px' }}
                 onLoad={() => setQrReady(true)} onError={() => setQrReady(false)} />
-              {qrReady ? <p>Scan the code or <a href="/api/paymentqr" download="gcash-merchant.png">save it</a>. Confirm the merchant in GCash and pay the full amount before uploading your receipt.</p>
+              {qrReady ? <a className="button button--secondary" href="/api/paymentqr" download="gcash-merchant.png" style={{ width: '100%', justifyContent: 'center', marginTop: '10px' }}>Download QR</a>
                 : <p>The merchant QR is currently unavailable.</p>}
             </div>}
             {method === 'cash' ? <>
