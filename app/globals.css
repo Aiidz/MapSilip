@@ -9524,3 +9524,11 @@ body:has(.onboarding-overlay[open]) :is(.mobile-nav, .mobile-topbar, .tenant-too
   .dorm-guide__hero > .button, .dorm-guide__hero details { grid-column: 1 / -1; }
   .dorm-guide__topics, .dorm-guide__contacts { grid-template-columns: minmax(0, 1fr); }
 }
+
+.room-tenant-detail__document.room-contract-upload {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+}
+.room-contract-upload label { display: grid; gap: 6px; min-width: 0; }
+.room-contract-upload input { min-width: 0; max-width: 100%; }
