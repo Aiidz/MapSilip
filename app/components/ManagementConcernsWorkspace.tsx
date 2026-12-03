@@ -223,7 +223,7 @@ export function ManagementConcernsWorkspace({ initialTenantId, concernId }: { in
           <span className="concerns-modal-original__label">Resident Submission</span>
           <p className="concerns-original">{label(selected.description)}</p>
         </div>
-        <label style={{ width: '100%' }}>Response
+        <label style={{ width: '100%', gridColumn: '1 / -1' }}>Response
           <textarea
             name="response"
             defaultValue={label(selected.owner_response) === '—' ? '' : label(selected.owner_response)}
