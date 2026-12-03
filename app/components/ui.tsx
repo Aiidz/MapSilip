@@ -30,7 +30,7 @@ export function Panel({
   headerAction,
   className = "",
 }: {
-  title: string;
+  title: ReactNode;
   description?: string;
   icon?: IconName;
   children: ReactNode;

@@ -99,7 +99,8 @@
 .scheduleFields input { min-width: 0; width: 100%; padding: .5rem; font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-control); }
 .editor > button { justify-self: start; }
 .segments { min-width: 0; padding: 3px; margin: 0; border: none; border-radius: var(--radius-control); background: var(--surface-soft); display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 2px; }
-.segments legend { padding: 0 .25rem; margin-bottom: .375rem; font-size: .8125rem; color: var(--text-muted); }
+.segmentField { min-inline-size: 0; margin: 0; padding: 0; border: 0; }
+.segmentField legend { padding: 0; margin-bottom: .375rem; font-size: .8125rem; color: var(--text-muted); }
 .segments label { position: relative; }
 .segments input { position: absolute; width: 1px; height: 1px; min-height: 0; padding: 0; opacity: 0; }
 .segments span { display: grid; min-height: 44px; place-items: center; border-radius: calc(var(--radius-control) - 3px); font-weight: 650; text-transform: capitalize; cursor: pointer; }
@@ -124,3 +125,6 @@
 .automationPanel .scheduleFields { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
 .automationPanel .scheduleFields input { min-height: 44px; }
 @media (max-width: 480px) { .automationPanel .scheduleFields { grid-template-columns: 1fr; } .months { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+
+.driveTitle { display: flex; align-items: center; gap: .625rem; }
+.driveTitle img { flex-shrink: 0; }

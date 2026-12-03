@@ -1,3 +1,4 @@
+import Image from 'next/image';
 import Link from 'next/link';
 import { ScheduleEditor } from './ScheduleEditor';
 import { automaticBackupStatus, backupWorkerEnabled } from '../../lib/backup/jobs';
@@ -66,7 +67,10 @@ export async function BackupWorkspace({ userId, drive: result }: { userId: strin
           </div>
         </Panel>
 
-        <Panel title="Google Drive" icon="download" className={styles.panel}>
+        <Panel title={<span className={styles.driveTitle}>
+          <Image src="/google-drive.png" alt="" width={28} height={28} />
+          Google Drive
+        </span>} className={styles.panel}>
           <div className={styles.statusLine}>
             <StatusBadge tone={connected ? 'success' : !connectReady || revoking ? 'warning' : 'neutral'}>
               {!connectReady ? 'Setup required' : revoking ? 'Disconnect pending' : connected ? 'Connected' : 'Disconnected'}
@@ -83,8 +87,11 @@ export async function BackupWorkspace({ userId, drive: result }: { userId: strin
           {!archiveId && <p id="drive-setup" className={!connectReady ? styles.warning : styles.hint}>
             {!configured ? 'Google Drive setup is incomplete.' : registryUnavailable
               ? 'The backup registry is unavailable.' : connected
-                ? 'The backup worker needs to prepare a private Drive folder.' : 'Connect your Google account to schedule backups.'}
+                ? workerEnabled ? 'Preparing a private folder for this Drive account…'
+                  : 'The backup worker is unavailable. Folder setup is paused.'
+                : 'Connect your Google account to schedule backups.'}
           </p>}
+          {connected && !archiveId && <BackupHistoryRefresh active={workerEnabled} />}
         </Panel>
       </div>
       {connected && <section className={`panel ${styles.automationPanel}`} aria-label="Automatic backups">
