@@ -357,9 +357,14 @@ export function CaretakerMaintenance({ initialRoomId, management = false, initia
           </div>
           <label style={{ gridColumn: '1 / -1', width: '100%' }}>
             Update status
-            <select name="status" defaultValue={String(selected.status)} style={{ width: '100%', maxWidth: 'none' }}>
-              {availableStatuses.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
-            </select>
+            <TenantDropdown
+              key={String(selected.id)}
+              name="status"
+              value={String(selected.status)}
+              options={availableStatuses}
+              onChange={() => {}}
+              required
+            />
           </label>
           <label style={{ gridColumn: '1 / -1', width: '100%' }}>
             Repair note or progress update
