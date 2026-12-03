@@ -42,6 +42,45 @@ async function operate(action: string, data: Record<string,unknown>) {
 }
 
 
+function RequestFollowUp({ kind, record }: { kind: 'maintenance' | 'concerns'; record: Row }) {
+  const [sentAt, setSentAt] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(false);
+  const [now, setNow] = useState(() => Date.now());
+  const followedUpAt = sentAt || String(record.followed_up_at ?? '');
+  const nextAt = Date.parse(followedUpAt) + 24 * 60 * 60 * 1000;
+  const coolingDown = nextAt > now;
+  useEffect(() => {
+    if (!coolingDown) return;
+    const timer = window.setTimeout(() => setNow(Date.now()), Math.max(0, nextAt - Date.now()) + 50);
+    return () => window.clearTimeout(timer);
+  }, [coolingDown, nextAt, now]);
+
+  async function sendFollowUp() {
+    setBusy(true);
+    setError(false);
+    try {
+      const response = await fetch('/api/operations', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'request.follow_up', data: { kind, id: record.id } }),
+      });
+      if (!response.ok) throw new Error();
+      setSentAt(await response.json());
+    } catch { setError(true); }
+    finally { setBusy(false); }
+  }
+
+  return <div className="tenant-request-follow-up">
+    {coolingDown ? <p role="status">Follow-up sent. You can send another after {new Intl.DateTimeFormat('en-PH', {
+      dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Manila',
+    }).format(nextAt)} (Manila time).</p> :
+      <button type="button" className="button button--secondary" disabled={busy}
+        onClick={() => void sendFollowUp()}>{busy ? 'Sending…' : 'Request follow-up'}</button>}
+    {error && <p role="alert">Could not send the follow-up. Refresh to check whether the request is still unanswered.</p>}
+  </div>;
+}
+
 function SubmissionForm({ kind, invoices, open, onClose, onSaved }: {
   kind: Kind; invoices: Row[]; open: boolean; onClose: () => void; onSaved: (invoiceIds?: string[]) => void;
 }) {
@@ -419,7 +458,7 @@ export function TenantWorkspace({ kind, concernId }: { kind: Kind; concernId?: s
           onClick={() => { setFilter(value); setPage(1); setSelected(null); }}>{value}</button>)}</div>
         {loading && !rows.length ? <DataSkeleton /> : rows.length ? <div className="tenant-record-items">{rows.map(row => <button type="button" key={String(row.id)} className={`tenant-record-item${selected?.id === row.id ? ' is-selected' : ''}`} onClick={() => setSelected(row)}>
           <strong>{pretty(row.category)}</strong>
-          <span>{new Date(String(row.created_at)).toLocaleDateString()}</span><small>{kind === 'maintenance' && row.status === 'resolved' && row.satisfaction_rating === null ? 'Resolved · Rate repair' : pretty(row.status)}</small>
+          <span>{new Date(String(row.created_at)).toLocaleDateString()}</span><small data-status={String(row.status)}>{kind === 'maintenance' && row.status === 'resolved' && row.satisfaction_rating === null ? 'Resolved · Rate repair' : pretty(row.status)}</small>
         </button>)}</div> : <EmptyState title="No records to display" description="Your submissions will appear here when available." icon={kind === 'maintenance' ? 'wrench' : 'sparkles'} />}
         {count > 25 && <div className="operational-pagination"><button type="button" disabled={page === 1} onClick={() => setPage(page-1)}>Previous</button><span>{page} / {Math.ceil(count/25)}</span><button type="button" disabled={page*25 >= count} onClick={() => setPage(page+1)}>Next</button></div>}
       </Panel>
@@ -432,6 +471,9 @@ export function TenantWorkspace({ kind, concernId }: { kind: Kind; concernId?: s
           setRows(current => current.map(row => row.id === rated.id ? rated : row));
         }} /> : selected ? <ConcernSubmissionDetails key={String(selected.id)} record={selected} />
           : <EmptyState title="No item selected" description="Details will appear here when a record is available." icon="fileSearch" />}
+        {selected?.status === 'pending' && (kind === 'maintenance' || kind === 'concerns') &&
+          !String((kind === 'maintenance' ? selected.staff_response : selected.owner_response) ?? '').trim() &&
+          <RequestFollowUp key={String(selected.id)} kind={kind} record={selected} />}
       </Panel>
       </MobileDetailSurface>
     </div>}

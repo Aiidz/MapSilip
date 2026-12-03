@@ -6,6 +6,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { Icon } from './Icon';
 import { ProfilePhoto } from './ProfilePhoto';
+import { fetchOperationRows } from '../lib/workspace-loading';
 import { PageHeader, Panel } from './ui';
 
 async function mutate(action: string, data: Record<string, unknown>) { const response = await fetch('/api/storage', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action, data }) }); const body = await response.json(); if (!response.ok) throw Error(body.message || 'Storage action could not be saved.'); return body; }
@@ -13,12 +14,33 @@ async function mutate(action: string, data: Record<string, unknown>) { const res
 function ArchiveTargetPicker({ kind }: { kind: 'tenant' | 'room' }) {
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
-  const [rows, setRows] = useState<{ id: string; label: string; detail?: string }[]>([]);
+  const [rows, setRows] = useState<{ id: string; label: string; detail?: string; capacity?: string }[]>([]);
   const [selected, setSelected] = useState('');
   const [count, setCount] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [retry, setRetry] = useState(0);
+  const [tenantRooms, setTenantRooms] = useState<Map<unknown, string> | null>();
+  useEffect(() => {
+    if (kind !== 'tenant') return;
+    const controller = new AbortController();
+    Promise.all([
+      fetchOperationRows('assignments', controller.signal),
+      fetchOperationRows('rooms', controller.signal),
+    ]).then(([assignments, rooms]) => {
+      if (controller.signal.aborted) return;
+      const roomNumbers = new Map(rooms.map(room => [room.id, room.room_number]));
+      const currentRooms = new Map<unknown, string>();
+      for (const assignment of assignments) {
+        const number = roomNumbers.get(assignment.room_id);
+        if (!assignment.ended_on && number != null) currentRooms.set(assignment.tenant_id, `Room ${number}`);
+      }
+      setTenantRooms(currentRooms);
+    }).catch(() => {
+      if (!controller.signal.aborted) setTenantRooms(null);
+    });
+    return () => controller.abort();
+  }, [kind, retry]);
   useEffect(() => {
     const controller = new AbortController();
     const timer = window.setTimeout(async () => {
@@ -30,8 +52,10 @@ function ArchiveTargetPicker({ kind }: { kind: 'tenant' | 'room' }) {
         if (controller.signal.aborted) return;
         const choices = body.rows.map((row: Record<string, string>) => ({
           id: kind === 'tenant' ? row.user_id : row.id,
-          label: kind === 'tenant' ? row.display_name || 'Unnamed tenant' : `Room ${row.room_number}`,
-          detail: kind === 'room' ? `${row.floor_label || 'Floor not set'} · ${row.capacity ?? '—'} slots` : undefined,
+          label: kind === 'tenant' ? row.display_name?.trim() || 'Unnamed tenant' : `Room ${row.room_number}`,
+          detail: kind === 'room' ? row.floor_label || 'Floor not set' : undefined,
+          capacity: kind === 'room' && row.capacity != null
+            ? `${row.capacity} ${Number(row.capacity) === 1 ? 'slot' : 'slots'}` : undefined,
         }));
         if (kind === 'room') choices.sort((a: { label: string }, b: { label: string }) => a.label.localeCompare(b.label, undefined, { numeric: true }));
         setRows(choices);
@@ -44,15 +68,22 @@ function ArchiveTargetPicker({ kind }: { kind: 'tenant' | 'room' }) {
   return <div className="storage-target">
     <label>{kind === 'tenant' ? 'Find a tenant' : 'Search rooms'}<input type="search" value={search} placeholder={kind === 'tenant' ? 'Search by name' : 'Search room number'} onChange={event => { setSearch(event.target.value); setPage(1); setSelected(''); setLoading(true); }} /></label>
     {error ? <p role="alert">{error} <button type="button" onClick={() => setRetry(value => value + 1)}>Retry</button></p> : <>
-      <div className="tenant-move-flow__list-head">
+      <div className={styles.pickerHeader}>
         <h3>{kind === 'tenant' ? 'Tenants' : 'Rooms'}</h3>
         <span>{count} {kind === 'tenant' ? count === 1 ? 'tenant' : 'tenants' : count === 1 ? 'room' : 'rooms'}</span>
       </div>
-      {loading ? <p role="status">Loading {kind === 'tenant' ? 'tenants' : 'rooms'}…</p> : rows.length ? <div className={kind === 'tenant' ? 'tenant-move-flow__rooms export-tenant-grid' : 'tenant-move-flow__rooms'}>
-        {rows.map(row => <label className={kind === 'tenant' ? 'tenant-move-flow__room export-tenant-card' : 'tenant-move-flow__room'} key={row.id}>
+      {loading ? <p role="status">Loading {kind === 'tenant' ? 'tenants' : 'rooms'}…</p> : rows.length ? <div className={styles.pickerCards} role="group" aria-label={kind === 'tenant' ? 'Tenants' : 'Rooms'}>
+        {rows.map(row => <label className={styles.pickerRow} key={row.id}>
+          {kind === 'tenant'
+            ? <ProfilePhoto className={styles.pickerIcon} userId={row.id} fallback={row.label.split(/\s+/).slice(0, 2).map(word => word[0]).join('').toUpperCase()} />
+            : <span className={styles.pickerIcon} aria-hidden="true"><Icon name="map" /></span>}
+          <span className={styles.pickerCopy}>
+            <strong>{row.label}</strong>
+            {kind === 'tenant' ? <small>{tenantRooms?.get(row.id) ??
+              (tenantRooms === undefined ? 'Loading room…' : tenantRooms === null ? 'Room unavailable' : 'No room assigned')}</small> :
+              <small>{row.detail}{row.capacity && <> · {row.capacity}</>}</small>}
+          </span>
           <input type="radio" name="target_id" value={row.id} checked={selected === row.id} onChange={() => setSelected(row.id)} required />
-          {kind === 'tenant' && <ProfilePhoto className="export-tenant-avatar" userId={row.id} fallback={row.label.split(/\s+/).slice(0, 2).map(word => word[0]).join('').toUpperCase()} />}
-          <span><strong>{row.label}</strong>{row.detail && <small>{row.detail}</small>}</span>
         </label>)}
       </div> : <p>No {kind === 'tenant' ? 'tenants' : 'rooms'} match your search.</p>}
     </>}

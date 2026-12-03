@@ -8480,7 +8480,7 @@ button.preferences-row, a.preferences-row { cursor: pointer; }
 .export-option input { margin: 0; accent-color: var(--brand-deep); flex-shrink: 0; }
 .export-option:has(input:checked) { background: var(--brand-soft); border-color: var(--brand-ink); }
 .export-option:has(input:focus-visible) { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
-.export-dates label, .export-page .storage-target label { display: grid; gap: .375rem; min-width: 0; }
+.export-dates label, .export-page .storage-target > label { display: grid; gap: .375rem; min-width: 0; }
 .export-page input[type="search"] { width: 100%; min-height: 44px; padding: .625rem; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: var(--radius-control); font: inherit; }
 .export-note { display: flex; gap: .625rem; align-items: flex-start; padding: .875rem; border-radius: var(--radius-control); background: var(--surface-soft); color: var(--brand-ink); }
 .export-note p { margin: 0; font-size: .875rem; }
@@ -9391,4 +9391,25 @@ body:has(.onboarding-overlay[open]) :is(.mobile-nav, .mobile-topbar, .tenant-too
 @keyframes payment-month-enter {
   from { opacity: 0; transform: translateX(var(--payment-month-offset)); }
   to { opacity: 1; transform: translateX(0); }
+}
+
+.tenant-record-item small[data-status="pending"] {
+  color: var(--status-warning);
+  background: var(--status-warning-bg);
+}
+.tenant-record-item small[data-status="resolved"] {
+  color: var(--status-success);
+  background: var(--status-success-bg);
+}
+.tenant-request-follow-up {
+  display: grid;
+  gap: .5rem;
+  margin-top: 1rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--border);
+}
+.tenant-request-follow-up .button { min-height: 44px; justify-self: start; }
+.tenant-request-follow-up p { margin: 0; color: var(--text-muted); font-size: .875rem; }
+@media (max-width: 767px) {
+  .tenant-request-follow-up .button { width: 100%; }
 }
