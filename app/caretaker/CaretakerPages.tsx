@@ -70,6 +70,7 @@ export function CaretakerMaintenance({ initialRoomId, management = false, initia
   const [assignments, setAssignments] = useState<Record<string, unknown>[]>([]);
   const [selected,setSelected] = useState<Record<string,unknown> | null>(null);
   const [responding,setResponding] = useState(false);
+  const [statusValue, setStatusValue] = useState('pending');
   const [saveError, setSaveError] = useState('');
   const statusOptions = [
     { value: 'pending', label: 'Pending' },
@@ -317,7 +318,7 @@ export function CaretakerMaintenance({ initialRoomId, management = false, initia
                     </div>
                     <p className="concern-thread-card__content">{String(selected.staff_response)}</p>
                     {canUpdate && <div className="concern-thread-card__footer">
-                      <button type="button" className="button button--secondary concern-thread-edit-button" onClick={() => { setSaveError(''); setResponding(true); }}>
+                      <button type="button" className="button button--secondary concern-thread-edit-button" onClick={() => { setSaveError(''); setStatusValue(String(selected.status)); setResponding(true); }}>
                         Update Request
                       </button>
                     </div>}
@@ -328,7 +329,7 @@ export function CaretakerMaintenance({ initialRoomId, management = false, initia
                       <strong>Awaiting Repair Action</strong>
                       <p>Review this maintenance issue and provide an update or status change.</p>
                     </div>
-                    <button type="button" className="button button--primary concern-respond-cta" onClick={() => { setSaveError(''); setResponding(true); }}>
+                    <button type="button" className="button button--primary concern-respond-cta" onClick={() => { setSaveError(''); setStatusValue(String(selected.status)); setResponding(true); }}>
                       Update Request
                     </button>
                   </div>
