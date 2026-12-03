@@ -7,7 +7,7 @@ import { CloseIcon } from "../components/CloseIcon";
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { Icon } from "../components/Icon";
-import { TenantDropdown } from "../components/TenantFormControls";
+import { FilterDropdown } from "../components/FilterDropdown";
 import { MobileDetailSurface } from "../components/MobileDetailSurface";
 import { ResponsiveOverlay } from "../components/ResponsiveOverlay";
 import { EmptyState, PageHeader, Panel } from "../components/ui";
@@ -356,17 +356,16 @@ export function CaretakerMaintenance({ initialRoomId, management = false, initia
             <span className="concerns-modal-original__label">Resident Request</span>
             <p className="concerns-original">{String(selected.description || 'No description provided.')}</p>
           </div>
-          <label style={{ gridColumn: '1 / -1', width: '100%' }}>
-            Update status
-            <TenantDropdown
-              key={String(selected.id)}
-              name="status"
-              value={String(selected.status)}
+          <div style={{ gridColumn: '1 / -1', width: '100%' }}>
+            <span style={{ display: 'block', marginBottom: '6px', fontSize: '0.85rem', fontWeight: 600 }}>Update status</span>
+            <input type="hidden" name="status" value={statusValue} />
+            <FilterDropdown
+              label="Update status"
+              value={statusValue}
               options={availableStatuses}
-              onChange={() => {}}
-              required
+              onChange={setStatusValue}
             />
-          </label>
+          </div>
           <label style={{ gridColumn: '1 / -1', width: '100%' }}>
             Repair note or progress update
             <textarea
