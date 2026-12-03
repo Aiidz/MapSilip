@@ -362,6 +362,7 @@ export function CaretakerMaintenance({ initialRoomId, management = false, initia
             <input type="hidden" name="status" value={statusValue} />
             <FilterDropdown
               label="Update status"
+              icon="filter"
               value={statusValue}
               options={availableStatuses}
               onChange={setStatusValue}

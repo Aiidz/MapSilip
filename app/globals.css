@@ -6358,7 +6358,7 @@ details[open] .tenant-dropdown__chevron,
   .architectural-building:not(.is-inspecting):has([data-dollhouse-floor="3rd Floor"]:hover) [data-annex-floor="3rd Floor"],
   .architectural-building:not(.is-inspecting) .dollhouse-level:not([data-dollhouse-floor="1st Floor"]):hover > g:first-child,
   .architectural-building:not(.is-inspecting):has([data-dollhouse-floor="2nd Floor"]:hover) [data-dollhouse-floor="1st Floor"] > g:first-child {
-    filter: brightness(1.3) drop-shadow(0 0 10px #a2d9ffcc) drop-shadow(0 0 18px #71b8f066);
+    filter: var(--dollhouse-floor-hover-filter, brightness(1.3) drop-shadow(0 0 10px #a2d9ffcc) drop-shadow(0 0 18px #71b8f066));
   }
 }
 
@@ -9168,7 +9168,16 @@ body:has(.onboarding-overlay[open]) :is(.mobile-nav, .mobile-topbar, .tenant-too
 .visitor-register .visitor-card header { min-height: 74px; }
 .visitor-register .visitor-card h2 { min-height: 0; }
 .visitor-register .visitor-avatar.profile-photo { overflow: hidden; }
-.visitor-room-glow { fill: #70fbec; stroke: #c4fff7; stroke-width: 2; filter: drop-shadow(0 0 7px #1df7e5) drop-shadow(0 0 8px #1df7e5); }
+.building-experience [data-visit-light="planned"] { --visit-light: #ffd16b; }
+.building-experience [data-visit-light="current"] { --visit-light: #70fbec; }
+.building-experience:has(.map-visit-legend) { --dollhouse-floor-hover-filter: brightness(1.04); }
+.building-experience .dorm-room[data-visit-light] {
+  --dorm-wall-face: color-mix(in srgb, #314c60, var(--visit-light) 62%);
+}
+.visitor-room-floor-light { fill: var(--visit-light); fill-opacity: .66; }
+.map-visit-legend { display: flex; flex-wrap: wrap; gap: 6px 16px; list-style: none; margin: 0 0 10px; padding: 0; color: var(--text-muted); font-size: .8rem; }
+.map-visit-legend li { display: inline-flex; align-items: center; gap: 6px; }
+.map-visit-legend li span { width: 10px; height: 10px; flex: none; border: 1px solid #526678; border-radius: 50%; background: var(--visit-light); }
 
 .tenant-visitor-list .visitors-feed { grid-template-columns: minmax(0, 1fr); gap: 12px; }
 .tenant-visitor-list .visitor-card { gap: 10px; padding: 16px; }

@@ -376,6 +376,10 @@ export function BuildingMapWorkspace({ role, mode = 'rooms', onOpenRoomRecord, o
       </div> : <button className="building-experience__reset" type="button" onClick={reset} title="Reset building view">Reset view</button>}
     </div>
 
+    {visitorLayer && <ul className="map-visit-legend" aria-label="Visitor map legend">
+      <li><span data-visit-light="planned" aria-hidden="true" />Planned for this date</li>
+      <li><span data-visit-light="current" aria-hidden="true" />Scheduled now</li>
+    </ul>}
     {visitorLayer && (schedule.failed || schedule.loading) && <div className="map-visit-status" role="status">
       {schedule.failed ? <>Schedule unavailable. <button type="button" onClick={schedule.retry}>Retry</button></> : 'Loading schedule…'}
     </div>}

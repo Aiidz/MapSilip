@@ -9,11 +9,17 @@ import type { Visit } from '../lib/visit-schedule';
 export function useVisitClock() {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
-    const update = () => setNow(Date.now());
-    const timer = window.setInterval(update, 60_000);
+    let timer = window.setTimeout(update, 60_000 - Date.now() % 60_000);
+    function update() {
+      window.clearTimeout(timer);
+      const time = Date.now();
+      setNow(time);
+      // Visit times are picked by the minute, so update at the minute boundary.
+      timer = window.setTimeout(update, 60_000 - time % 60_000);
+    }
     document.addEventListener('visibilitychange', update);
     return () => {
-      window.clearInterval(timer);
+      window.clearTimeout(timer);
       document.removeEventListener('visibilitychange', update);
     };
   }, []);

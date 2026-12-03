@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { MaintenanceGlow } from './MaintenanceGlow';
 import { FloorPlate, point, poly, rect, type BuildingRenderProps } from './IsometricBuilding';
 import { dollhouseLevelOffsets, roomLayoutForFloor, roomSlotIndex } from '../lib/building-map.mjs';
@@ -111,6 +111,7 @@ function DormRoof() {
 
 export function DollhouseBuilding(props: BuildingRenderProps & { roofVisible: boolean; occupancy: Map<string, number> | null; visitorCounts?: Map<string, number>; activeVisitRooms?: Set<string> }) {
   const [hoveredRoomId, setHoveredRoomId] = useState<string | null>(null);
+  const visitLightId = useId();
   const labels=['1st Floor','2nd Floor','3rd Floor'];
   const inspection=labels.includes(props.selectedFloor ?? '');
   const selectedRecord = props.floors.flatMap(floor => floor.rooms).find(room => room.id === props.selectedRoomId);
@@ -124,6 +125,13 @@ export function DollhouseBuilding(props: BuildingRenderProps & { roofVisible: bo
     onPointerOver={e=>setHoveredRoomId((e.target as Element).closest('[data-room-id]')?.getAttribute('data-room-id') ?? null)} onPointerLeave={()=>setHoveredRoomId(null)}
     viewBox={inspection ? "-35 -15 1060 490" : "-235 -410 1610 1250"} aria-label="Interactive three-level dormitory dollhouse"
     onPointerDown={props.onPointerDown} onPointerMove={props.onPointerMove} onPointerUp={props.onPointerUp} onPointerCancel={props.onPointerUp}>
+    {!inspection && props.visitorCounts && <defs>
+      {['planned', 'current'].map(state => <radialGradient key={state} id={`${visitLightId}-${state}`} data-visit-light={state}>
+        <stop offset="0%" stopColor="var(--visit-light)" stopOpacity=".96" />
+        <stop offset="38%" stopColor="var(--visit-light)" stopOpacity=".72" />
+        <stop offset="100%" stopColor="var(--visit-light)" stopOpacity="0" />
+      </radialGradient>)}
+    </defs>}
     <g transform={`translate(${props.pan.x} ${props.pan.y}) translate(495 250) scale(${props.zoom}) translate(-495 -250)`}>
       <g className={`dollhouse-camera${focus ? ' is-room-focused' : ''}`} style={{transform:focus ? `translate(495px, 230px) scale(var(--room-focus-scale, 1.65)) translate(${-focus.x}px, ${-focus.y}px)` : inspection?'translate(0px, 0px) scale(1)':'translate(-49.5px, -55px) scale(1.18)'}}>
         {!inspection && <g transform={`translate(0 ${offsets[1]}) scale(1 .65)`}><BuildingPlatform /></g>}
@@ -161,6 +169,28 @@ export function DollhouseBuilding(props: BuildingRenderProps & { roofVisible: bo
           </g>;
         })}
         {!inspection && <g transform={`translate(0 ${offsets[1]}) scale(1 .65)`}><StairAnnex upperFloorHeight={(offsets[1]-offsets[2])/.65} /></g>}
+        {!inspection && props.visitorCounts && labels.slice(1).map((label, i) => {
+          const rooms = props.floors.find(floor => floor.label === label)?.rooms ?? [];
+          const layout = roomLayoutForFloor(label);
+          return <g key={label} aria-hidden="true" pointerEvents="none"
+            transform={`translate(0 ${offsets[i+1]}) scale(1 .65)`}>
+            {rooms.filter(room => props.visitorCounts?.has(room.id)).map(room => {
+              const slot = layout[roomSlotIndex(room)];
+              if (!slot) return null;
+              const width = slot.width ?? 1.4;
+              const inset = .16;
+              const left = slot.x + inset;
+              const right = slot.x + width - inset;
+              // The exterior projects rear rooms onto the facade of their own floor.
+              const facadeY = 3.7;
+              const lightHeight = 90 + (2.5 - slot.y) * 8;
+              const points = poly([[left, facadeY, lightHeight], [right, facadeY, lightHeight],
+                [right, facadeY, lightHeight - 76], [left, facadeY, lightHeight - 76]]);
+              const state = props.activeVisitRooms?.has(room.id) ? 'current' : 'planned';
+              return <polygon key={room.id} points={points} fill={`url(#${visitLightId}-${state})`} />;
+            })}
+          </g>;
+        })}
         {props.heatmap && labels.slice(1).map((label,i)=> {
           if (inspection && label !== props.selectedFloor) return null;
           const rooms=props.floors.find(f=>f.label===label)?.rooms ?? [];

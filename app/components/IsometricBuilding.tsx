@@ -32,7 +32,7 @@ const footprint = [[0,0],[4.35,0],[4.35,2.5],[8.7,2.5],[8.7,4.45],[0,4.45]];
 function keySelect(event: KeyboardEvent<SVGGElement>, action: () => void) {
   if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); action(); }
 }
-function Wall({ a, b, height = 40, fill = '#314c60' }: { a: number[]; b: number[]; height?: number; fill?: string }) {
+function Wall({ a, b, height = 40, fill = 'var(--dorm-wall-face, #314c60)' }: { a: number[]; b: number[]; height?: number; fill?: string }) {
   const length=Math.hypot(b[0]-a[0],b[1]-a[1]);
   const dx=-(b[1]-a[1])/length*.055, dy=(b[0]-a[0])/length*.055;
   const c=[b[0]+dx,b[1]+dy], d=[a[0]+dx,a[1]+dy];
@@ -119,13 +119,15 @@ function RoomTile({ slot, room, state, selected, heatmap, visitCount, activeVisi
   const lowWall = overview ? tallWall : 14;
   const rightWallHeight = door === 'right' ? null : [1,5,6,9].includes(number) || (floorLabel === '3rd Floor' && [16,19].includes(displayNumber)) ? tallWall : lowWall;
   return <g className={`dorm-room dorm-room--${status}`} data-room-id={room?.id} data-room-space={room ? undefined : number-1}
+    data-visit-light={!overview && visitCount ? (activeVisit ? 'current' : 'planned') : undefined}
     data-right-wall-height={rightWallHeight}
     transform={squeeze}
     role={interactive ? 'button' : undefined} tabIndex={interactive ? 0 : undefined} aria-pressed={interactive ? selected : undefined}
-    aria-label={`${floorLabel}, Room ${displayNumber}${room && visitCount !== undefined ? `, ${visitCount} scheduled visits` : room ? `, ${room.availability}${state?.openCount ? `, ${state.openCount} open maintenance issues` : ''}` : ', no linked record'}`}
+    aria-label={`${floorLabel}, Room ${displayNumber}${room && visitCount !== undefined ? `, ${visitCount} scheduled visits${activeVisit ? ', visit scheduled now' : ''}` : room ? `, ${room.availability}${state?.openCount ? `, ${state.openCount} open maintenance issues` : ''}` : ', no linked record'}`}
     onClick={interactive ? action : undefined} onKeyDown={interactive ? e => keySelect(e,action) : undefined}>
     {!overview && <title>{`Room ${displayNumber}${room ? ` · ${room.room_number}` : ' · No linked record'}`}</title>}
     <polygon points={rect(x,y,1.4,1.2)} className="dorm-room-floor" />
+    {!overview && Boolean(visitCount) && <polygon points={rect(x,y,1.4,1.2)} className="visitor-room-floor-light" pointerEvents="none" />}
     <polygon points={rect(x,y,1.4,1.2)} fill="var(--dorm-grout, transparent)" pointerEvents="none" />
     <Wall a={[x,y]} b={[x+1.4,y]} height={tallWall} />
     {door === 'left' ? <><Wall a={[x,y]} b={[x,y+.57]} height={tallWall} /><Wall a={[x,y+.94]} b={[x,y+1.2]} height={tallWall} /><DoorPanel height={doorHeight} hinge={[x,y+.57]} leaf={[x+.24,y+.82]} jamb={[x,y+.94]} /></> : <Wall a={[x,y]} b={[x,y+1.2]} height={tallWall} />}
@@ -145,7 +147,6 @@ function RoomTile({ slot, room, state, selected, heatmap, visitCount, activeVisi
         </g>;
       })}
     </g>}
-    {activeVisit && <polygon points={rect(x,y+1.05,1.4,.15,24)} className="visitor-room-glow" pointerEvents="none" />}
     <polygon points={rect(x,y,1.4,1.2)} className={`dorm-room-outline${selected && !overview ? ' is-selected' : ''}`} />
   </g>;
 }
