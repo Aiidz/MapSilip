@@ -355,13 +355,13 @@ export function CaretakerMaintenance({ initialRoomId, management = false, initia
             <span className="concerns-modal-original__label">Resident Request</span>
             <p className="concerns-original">{String(selected.description || 'No description provided.')}</p>
           </div>
-          <label>
+          <label style={{ gridColumn: '1 / -1', width: '100%' }}>
             Update status
-            <select name="status" defaultValue={String(selected.status)}>
+            <select name="status" defaultValue={String(selected.status)} style={{ width: '100%', maxWidth: 'none' }}>
               {availableStatuses.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
             </select>
           </label>
-          <label>
+          <label style={{ gridColumn: '1 / -1', width: '100%' }}>
             Repair note or progress update
             <textarea
               name="response"
@@ -369,6 +369,20 @@ export function CaretakerMaintenance({ initialRoomId, management = false, initia
               maxLength={2000}
               rows={4}
               placeholder="Add repair notes, vendor details, or completion updates…"
+              style={{
+                display: 'block',
+                width: '100%',
+                maxWidth: 'none',
+                minHeight: '132px',
+                padding: '14px 16px',
+                borderRadius: '14px',
+                border: '1px solid var(--border)',
+                background: 'var(--surface-soft)',
+                fontSize: '0.95rem',
+                lineHeight: 1.5,
+                resize: 'vertical',
+                boxSizing: 'border-box',
+              }}
             />
           </label>
           {saveError && <p role="alert">{saveError}</p>}
