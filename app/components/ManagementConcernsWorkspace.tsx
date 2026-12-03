@@ -231,7 +231,7 @@ export function ManagementConcernsWorkspace({ initialTenantId, concernId }: { in
             maxLength={2000}
             required
             placeholder="Write a response to the resident…"
-            style={{ width: '100%', minHeight: '120px', resize: 'vertical', boxSizing: 'border-box' }}
+            style={{ display: 'block', width: '100%', maxWidth: 'none', minHeight: '120px', resize: 'vertical', boxSizing: 'border-box' }}
           />
         </label>
         <div className="concerns-modal-actions">
