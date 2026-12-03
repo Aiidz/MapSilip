@@ -17,10 +17,10 @@ export default async function TenantDetailsPage() {
   const initials = profile.displayName?.trim().split(/\s+/).slice(0, 2).map((part: string) => part[0]).join('').toUpperCase() || 'T';
   return <div className="tenant-details-page tenant-my-details">
     <header className="tenant-details-heading"><h1>My Details</h1><p>View your personal information, room and contract.</p></header>
-    <section className="tenant-details-identity"><span>{initials}</span><div><strong>{show(profile.displayName)}</strong><small>Tenant ID: {profile.userId}</small></div></section>
+    <section className="tenant-details-identity"><span>{initials}</span><div><strong>{show(profile.displayName)}</strong><small>Tenant ID: {show(profile.tenantReference)}</small></div></section>
     <div className="tenant-my-details-grid">
       <section className="tenant-my-details-card"><h2>Personal Information</h2>
-        <dl><Field label="Full Name" value={profile.displayName} /><Field label="Gender" value={genderLabel(profile.gender)} /><Field label="Contact Number" value={profile.phone} /><Field label="Email Address" value={profile.email} /><Field label="Tenant ID" value={profile.userId} /></dl>
+        <dl><Field label="Full Name" value={profile.displayName} /><Field label="Gender" value={genderLabel(profile.gender)} /><Field label="Contact Number" value={profile.phone} /><Field label="Email Address" value={profile.email} /><Field label="Tenant ID" value={profile.tenantReference} /></dl>
         <hr /><h3>Emergency Contact</h3>
         <dl><Field label="Name" value={emergencyContact.name} /><Field label="Relationship" value={emergencyContact.relationship} /><Field label="Phone Number" value={emergencyContact.phone} /></dl>
         <Link href="/tenant/profile#emergency-contact" className="button button--secondary">
