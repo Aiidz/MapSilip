@@ -3133,14 +3133,6 @@ button.room-context__person:hover, button.room-context__person:focus-visible { b
   margin-bottom: 6px;
 }
 
-.payment-export {
-  min-height: 40px;
-  border-color: var(--surface-admin-border);
-  border-radius: var(--radius-control);
-  color: var(--text);
-  background: var(--surface);
-}
-
 .payment-summary {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -3464,8 +3456,7 @@ button.room-context__person:hover, button.room-context__person:focus-visible { b
     margin-bottom: 16px;
   }
 
-  .management-payments .page-header__action,
-  .payment-export {
+  .management-payments .page-header__action {
     width: 100%;
   }
 
@@ -4772,9 +4763,9 @@ button.room-context__person:hover, button.room-context__person:focus-visible { b
 .payment-status--rejected { color: var(--status-error); background: var(--status-error-bg); }
 .payment-detail-form, .payment-selected-details { padding: 1rem; }
 .payment-selected-details p { overflow-wrap: anywhere; }
-.room-list-records { display: grid; gap: .3rem; padding: .4rem; }
+.room-list-records { display: grid; grid-auto-rows: 1fr; gap: .3rem; padding: .4rem; }
 .room-list-record { display: flex; align-items: center; gap: .5rem; width: 100%; padding: .45rem; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); color: var(--text); text-align: left; cursor: pointer; }
-.room-list-record > span:last-child { display: grid; gap: .15rem; min-width: 0; }
+.room-list-record > span:last-child { display: grid; gap: .15rem; min-width: 0; overflow-wrap: anywhere; }
 .room-list-record small { color: var(--text-muted); }
 .room-list-avatar { flex: 0 0 2.1rem; display: grid; place-items: center; width: 2.1rem; height: 2.1rem; border-radius: 50%; background: var(--brand); color: white; }
 .room-list-add { margin: .6rem; }
@@ -4813,7 +4804,7 @@ button.room-context__person:hover, button.room-context__person:focus-visible { b
 .room-tenant-detail__stats span { color: var(--text-muted); font-size: 10px; }
 .room-tenant-detail__view-all { display: grid; min-height: 28px; place-items: center; margin-top: auto; border: 1px solid var(--border-strong); border-radius: var(--radius-control); color: var(--text); font-size: 11px; text-decoration: none; }
 .room-tenant-detail__view-all:hover, .room-tenant-detail__view-all:focus-visible { border-color: var(--border-strong); background: var(--surface); }
-.room-tenant-detail__actions { display: flex; justify-content: flex-end; }
+.room-tenant-detail__actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; }
 .room-tenant-detail__actions .button { min-height: 34px; padding: 0 12px; font-size: 11px; }
 .room-tenant-detail__error { margin: 0; color: var(--status-error); font-size: 12px; }
 .tenant-move-flow { display: flex; min-height: 0; flex: 1; flex-direction: column; gap: 16px; overflow-y: auto; padding: 22px; }
@@ -7261,7 +7252,11 @@ button > .close-icon { display: block; width: 18px; height: 18px; flex: 0 0 18px
   .maintenance-workspace:has(.building-experience) .building-experience__floors .building-experience__reset { display: none; }
   .maintenance-workspace:has(.building-experience) .building-experience__layout { display: flex; min-height: clamp(480px, 68dvh, 680px); flex: 1; flex-direction: column; padding: 12px; }
   .maintenance-workspace:has(.building-experience) .building-experience__stage { width: 100%; min-height: 0; height: auto; flex: 1; align-self: stretch; border-color: transparent; border-radius: 14px; }
-  .maintenance-workspace:has(.building-experience) .building-experience__stage .isometric-building { height: 100%; }
+  .maintenance-workspace .building-experience__stage > .isometric-building {
+    position: absolute;
+    inset: 0;
+    height: 100%;
+  }
   .maintenance-workspace:has(.building-experience) .building-experience__stage-message { min-height: 0; height: 100%; }
   .maintenance-workspace:has(.building-experience) .building-experience__legend { display: none; }
 }
@@ -7290,7 +7285,7 @@ button > .close-icon { display: block; width: 18px; height: 18px; flex: 0 0 18px
   .room-management--tenants .tenant-list-filter__trigger { min-height: 44px; gap: 9px; padding-inline: 12px; font-size: 13px; }
   .room-management--tenants .tenant-list-search { min-height: 44px; flex: 0 0 auto; }
   .room-management--tenants .tenant-list-search input { font-size: 16px; }
-  .room-management--tenants .room-list-records { display: grid; min-height: 0; flex: 1; align-content: start; gap: 10px; overflow-y: auto; padding: 0; }
+  .room-management--tenants .room-list-records { display: grid; min-height: 0; flex: 0 1 auto; align-content: start; gap: 10px; overflow-y: auto; padding: 0; }
   .room-management--tenants .room-list-record { min-height: 76px; gap: 10px; border-radius: 14px; padding: 12px; }
   .room-management--tenants .room-list-avatar { width: 38px; height: 38px; flex-basis: 38px; }
   .room-management--tenants .room-list-record strong { font-size: 14px; line-height: 1.4; }
@@ -9267,3 +9262,133 @@ body:has(.onboarding-overlay[open]) :is(.mobile-nav, .mobile-topbar, .tenant-too
 .maintenance-room-requests form, .maintenance-room-requests label { display: grid; gap: 8px; }
 .maintenance-room-requests textarea { min-height: 84px; padding: 9px; border-radius: 10px; font: inherit; font-size: 16px; resize: vertical; }
 .maintenance-room-requests form .button { min-height: 44px; width: 100%; }
+
+@media (max-width: 767px) {
+  /* The shared map mounts inside a portal host within the flex panel. */
+  .room-management--map .room-workspace--building > div {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .visitor-management .building-experience__floors {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .visitor-management .building-experience__floors > button {
+    min-height: 44px;
+    padding-inline: 4px;
+  }
+
+  .visitor-management .map-visit-day {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    margin-inline-start: 0;
+  }
+
+  .visitor-management .map-visit-day label {
+    min-width: 0;
+    white-space: nowrap;
+  }
+
+  .visitor-management .map-visit-day__label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .visitor-management .map-visit-day .calendar-date-input {
+    width: min(145px, 100%);
+    min-width: 0;
+  }
+
+  /* Keep the first three columns visible before scrolling to Room and Details. */
+  .audit-trail-table {
+    container-type: inline-size;
+  }
+
+  .audit-trail-table table {
+    width: calc(100cqw + 240px);
+    min-width: 0;
+    table-layout: fixed;
+  }
+
+  .audit-trail-table :is(th, td) {
+    padding-inline: 8px;
+  }
+
+  .audit-trail-table :is(th, td):nth-child(1) { width: 31cqw; }
+  .audit-trail-table :is(th, td):nth-child(2) { width: 32cqw; }
+  .audit-trail-table :is(th, td):nth-child(3) { width: 37cqw; }
+  .audit-trail-table :is(th, td):nth-child(4) { width: 70px; }
+  .audit-trail-table td:nth-child(1) { white-space: normal; }
+  .audit-trail-action {
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+
+.balance-status-compact { display: none; }
+
+@media (max-width: 540px) {
+  .tenant-rent-balances :is(.balance-status-full, .balance-amount-note) { display: none; }
+  .tenant-rent-balances .balance-status-compact { display: inline; }
+
+  .management-payments .tenant-rent-balances .payment-table :is(th, td):last-child {
+    padding-inline: 4px;
+  }
+
+  .management-payments .tenant-rent-balances .payment-table .payment-status {
+    padding-inline: 6px;
+    font-size: 11px;
+    text-transform: none;
+    white-space: nowrap;
+  }
+}
+
+.payment-summary-month {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) 44px;
+  align-items: center;
+  gap: 8px;
+  width: min(100%, 18rem);
+}
+.payment-summary-month__arrow {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.payment-summary-month__arrow svg { width: 18px; height: 18px; }
+.payment-summary-month__arrow:first-child svg { transform: rotate(180deg); }
+.payment-summary-month__arrow:hover:not(:disabled) { color: var(--statement-muted); }
+.payment-summary-month__arrow:disabled { opacity: .45; cursor: default; }
+.payment-summary-month__arrow:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -4px; border-radius: 50%; }
+.payment-summary-month > [aria-live] { display: grid; place-items: center; min-height: 44px; text-align: center; }
+.payment-summary-month small { display: block; line-height: 1.25; }
+.payment-summary-month-total { min-width: 0; max-width: 100%; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .payment-summary-month [data-direction="older"],
+  .payment-summary-month-total [data-direction="older"] { --payment-month-offset: -14px; }
+  .payment-summary-month [data-direction="newer"],
+  .payment-summary-month-total [data-direction="newer"] { --payment-month-offset: 14px; }
+  :is(.payment-summary-month, .payment-summary-month-total) [data-direction] {
+    animation: payment-month-enter 220ms ease-out both;
+  }
+}
+@keyframes payment-month-enter {
+  from { opacity: 0; transform: translateX(var(--payment-month-offset)); }
+  to { opacity: 1; transform: translateX(0); }
+}

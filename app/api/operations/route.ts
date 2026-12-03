@@ -95,6 +95,8 @@ export async function GET(request: NextRequest) {
     const visitDate = request.nextUrl.searchParams.get('visitDate') ?? '';
     if (visitDate && (kind !== 'visits' || !/^\d{4}-\d{2}-\d{2}$/.test(visitDate))) throw new BackendError('invalid_input');
     const month = request.nextUrl.searchParams.get('month') ?? '';
+    const reviewedMonth = request.nextUrl.searchParams.get('reviewedMonth') ?? '';
+    if (reviewedMonth && (kind !== 'payments' || month || !/^\d{4}-(0[1-9]|1[0-2])$/.test(reviewedMonth))) throw new BackendError('invalid_input');
     if (month && (kind !== 'payments' || !/^\d{4}-(0[1-9]|1[0-2])$/.test(month))) throw new BackendError('invalid_input');
     const tenantId = request.nextUrl.searchParams.get('tenantId') ?? '';
     if (tenantId && (!['payments','concerns'].includes(kind) || !tenantIdPattern.test(tenantId))) throw new BackendError('invalid_input');
@@ -161,11 +163,13 @@ export async function GET(request: NextRequest) {
     else if (category) query = query.like('event_key', `${prefixes[category]}%`);
     if (read === 'unread') query = query.is('read_at',null);
     if (read === 'read') query = query.not('read_at','is',null);
-    if (month) {
-      const start = `${month}-01T00:00:00.000Z`;
-      const [year, index] = month.split('-').map(Number);
+    const filteredMonth = reviewedMonth || month;
+    if (filteredMonth) {
+      const start = `${filteredMonth}-01T00:00:00.000Z`;
+      const [year, index] = filteredMonth.split('-').map(Number);
       const end = new Date(Date.UTC(year,index,1)).toISOString();
-      query = query.gte('created_at',start).lt('created_at',end);
+      const column = reviewedMonth ? 'reviewed_at' : 'created_at';
+      query = query.gte(column,start).lt(column,end);
     }
     query = query.order(spec.order, { ascending: kind === 'rooms' });
     if (kind === 'payments' || kind === 'visits') query = query.order('id');

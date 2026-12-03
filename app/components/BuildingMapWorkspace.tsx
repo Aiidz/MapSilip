@@ -371,7 +371,7 @@ export function BuildingMapWorkspace({ role, mode = 'rooms', onOpenRoomRecord, o
       {selectorFloors.map(floor => <button type="button" key={floor.label} aria-pressed={selectedFloor === floor.label}
         className={selectedFloor === floor.label ? 'is-active' : ''} onClick={() => chooseFloor(floor.label)}>{floor.label}</button>)}
       {visitorLayer ? <div className="map-visit-day">
-        <label>Visit date<CalendarDateInput value={visitDateDraft ?? schedule.day} onValueChange={changeVisitDate} required /></label>
+        <label><span className="map-visit-day__label">Visit date</span><CalendarDateInput value={visitDateDraft ?? schedule.day} onValueChange={changeVisitDate} required /></label>
         <button className="building-experience__reset" type="button" onClick={reset} title="Reset building view">Reset view</button>
       </div> : <button className="building-experience__reset" type="button" onClick={reset} title="Reset building view">Reset view</button>}
     </div>

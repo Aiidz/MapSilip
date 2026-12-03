@@ -1,6 +1,6 @@
 type Row = Record<string, unknown>;
 
-export async function fetchOperationRows(resource: string, signal?: AbortSignal, filters?: { status: string }): Promise<Row[]> {
+export async function fetchOperationRows(resource: string, signal?: AbortSignal, filters?: { status: string; reviewedMonth?: string }): Promise<Row[]> {
   const rows: Row[] = [];
   for (let page = 1; ; page++) {
     const query = new URLSearchParams({ resource, page: String(page), pageSize: '100', ...filters });

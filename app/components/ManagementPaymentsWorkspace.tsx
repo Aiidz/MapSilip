@@ -1,7 +1,6 @@
 'use client';
 
 import { useAccountRevision } from './useAccountRevision';
-import { CalendarDateInput } from './CalendarDateInput';
 import { PaymentProofViewer } from './PaymentProofViewer';
 import { ProfilePhoto } from './ProfilePhoto';
 import { CloseIcon } from "./CloseIcon";
@@ -45,9 +44,12 @@ export function ManagementPaymentsWorkspace({ initialSearch = '' }: { initialSea
   const [status,setStatus] = useState('');
   const [month,setMonth] = useState('');
   const [summary,setSummary] = useState<Row | null>(null);
+  const currentMonth = new Date().toISOString().slice(0, 7);
+  const [summaryPeriod, setSummaryPeriod] = useState<{ month: string; direction: 'older' | 'newer' } | null>(null);
+  const summaryMonth = summaryPeriod?.month ?? currentMonth;
+  const [reviewed, setReviewed] = useState<{ month: string; rows?: Row[] }>();
   const [selected,setSelected] = useState<Row | null>(null);
   const [coverage, setCoverage] = useState<{ batch: string; rows?: Row[] }>();
-  const [creating,setCreating] = useState(false);
   const [rejecting, setRejecting] = useState(false);
   const [rejectError, setRejectError] = useState('');
   const [tenants,setTenants] = useState<Row[]>([]);
@@ -106,6 +108,14 @@ export function ManagementPaymentsWorkspace({ initialSearch = '' }: { initialSea
       }).catch(() => { if (!controller.signal.aborted) setDirectoryState('failed'); });
     return () => controller.abort();
   },[revision, refresh]);
+  useEffect(() => {
+    if (summaryMonth === currentMonth) return;
+    const controller = new AbortController();
+    fetchOperationRows('payments', controller.signal, { status: 'approved', reviewedMonth: summaryMonth })
+      .then(rows => { if (!controller.signal.aborted) setReviewed({ month: summaryMonth, rows }); })
+      .catch(() => { if (!controller.signal.aborted) setReviewed({ month: summaryMonth }); });
+    return () => controller.abort();
+  }, [summaryMonth, currentMonth, revision, refresh]);
   const selectedBatch = selected && isMultiPeriod(selected) ? String(selected.batch_id) : '';
   useEffect(() => {
     if (!selectedBatch) return;
@@ -146,9 +156,23 @@ export function ManagementPaymentsWorkspace({ initialSearch = '' }: { initialSea
     }
   }
   const overview = summary?.payment_overview as { paid:number;pending:number;overdue:number;verified_this_month:{ currency:string;amount:number }[] } | undefined;
-  const monthly = overview?.verified_this_month ?? [];
+  const historical = summaryMonth !== currentMonth;
+  const historicalTotals = new Map<string, number>();
+  if (historical && reviewed?.month === summaryMonth && reviewed.rows && directoryState === 'ready') {
+    const currencies = new Map(invoices.map(invoice => [invoice.id, String(invoice.currency)]));
+    for (const payment of reviewed.rows) {
+      const currency = currencies.get(payment.invoice_id);
+      if (currency) historicalTotals.set(currency, (historicalTotals.get(currency) ?? 0) + Math.round(Number(payment.amount) * 100));
+    }
+  }
+  const monthly = historical
+    ? Array.from(historicalTotals, ([currency, cents]) => ({ currency, amount: cents / 100 })).sort((a, b) => a.currency.localeCompare(b.currency))
+    : overview?.verified_this_month ?? [];
+  const monthlyReady = historical
+    ? reviewed?.month === summaryMonth && Boolean(reviewed.rows) && directoryState === 'ready'
+    : Boolean(overview);
   const monthlyTotals = monthly.length ? monthly.map(({ currency, amount }) =>
-    currency === 'PHP' ? pesoAmount.format(amount) : `${currency} ${decimalAmount.format(amount)}`) : [overview ? pesoAmount.format(0) : '—'];
+    currency === 'PHP' ? pesoAmount.format(amount) : `${currency} ${decimalAmount.format(amount)}`) : [monthlyReady ? pesoAmount.format(0) : '—'];
   const totalInvoices = Number(overview?.paid || 0)+Number(overview?.pending || 0)+Number(overview?.overdue || 0);
   const rate = totalInvoices ? `${Math.round(100*Number(overview?.paid || 0)/totalInvoices)}%` : '—';
   const tenantName = (id: unknown) => show(tenants.find(row => row.user_id === id)?.display_name);
@@ -202,33 +226,44 @@ export function ManagementPaymentsWorkspace({ initialSearch = '' }: { initialSea
     catch (error) { const text = error instanceof Error ? error.message : 'Review failed.'; if (decision === 'rejected') setRejectError(text); else setMessage(text); }
     finally { setBusy(false); }
   }
-  async function createInvoice(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault(); if (busy) return;
-    const form = event.currentTarget;
-    const fields = Object.fromEntries(new FormData(form).entries());
-    setBusy(true);
-    try { await mutate('invoice.create',{ ...fields,currency:String(fields.currency).trim().toUpperCase() });
-      form.reset(); setCreating(false); setMessage('Invoice created.'); setRefresh(value => value + 1); await Promise.all([load(), loadSummary()]); }
-    catch (error) { setMessage(error instanceof Error ? error.message : 'Invoice could not be created.'); }
-    finally { setBusy(false); }
+  const monthOptions = Array.from({ length: 12 }, (_, index) => {
+    const date = new Date(`${currentMonth}-01T00:00:00Z`);
+    date.setUTCMonth(date.getUTCMonth() - index);
+    return { value: date.toISOString().slice(0, 7), label: billingMonth.format(date) };
+  });
+  const summaryIndex = monthOptions.findIndex(option => option.value === summaryMonth);
+  function moveSummaryMonth(offset: 1 | -1) {
+    const option = monthOptions[summaryIndex + offset];
+    if (option) setSummaryPeriod({ month: option.value, direction: offset === 1 ? 'older' : 'newer' });
   }
-  const currentMonth = new Date().toISOString().slice(0,7);
+
   return <div className="management-payments finance-workspace">
     <header className="payment-record-header">
       <Link className="finance-back" href="/management"><Icon name="chevron" />Dashboard</Link>
       <h1>Payment Records</h1>
       <div className="payment-header-actions">
         <Link className="button button--secondary" href="/management/rooms?view=map#room-map-panel"><Icon name="map" />Building Map</Link>
-        <button className="button button--secondary payment-export" type="button" disabled={exporting} onClick={() => void exportPayments()}><Icon name="download" />{exporting ? 'Preparing report…' : 'Export Report'}</button>
-        <button className="button button--primary" type="button" onClick={() => { setCreating(true); setSelected(null); }}>Create Invoice</button>
+        <button className="button button--primary" type="button" disabled={exporting} onClick={() => void exportPayments()}><Icon name="download" />{exporting ? 'Preparing report…' : 'Export Report'}</button>
       </div>
       {exportError && <p role="alert">{exportError}</p>}
     </header>
     <section className="finance-statement" aria-label="Payment summary">
       <div className="finance-statement__main">
-        <small>This month</small>
-        <h2>{monthlyTotals.map((total, index) => <span className="payment-statement-total" key={index}>{total}</span>)}</h2>
+        <div className="payment-summary-month" role="group" aria-label="Verification month">
+          <button className="payment-summary-month__arrow" type="button" aria-label="Previous month"
+            disabled={summaryIndex >= monthOptions.length - 1} onClick={() => moveSummaryMonth(1)}><Icon name="chevron" /></button>
+          <div aria-live="polite">
+            <small key={summaryMonth} data-direction={summaryPeriod?.direction}>{monthOptions[summaryIndex]?.label}</small>
+          </div>
+          <button className="payment-summary-month__arrow" type="button" aria-label="Next month"
+            disabled={summaryIndex <= 0} onClick={() => moveSummaryMonth(-1)}><Icon name="chevron" /></button>
+        </div>
+        <div className="payment-summary-month-total" aria-live="polite">
+          <h2 key={summaryMonth} data-direction={summaryPeriod?.direction}>{monthlyTotals.map((total, index) => <span className="payment-statement-total" key={index}>{total}</span>)}</h2>
+        </div>
         <p>Verified payments</p>
+        {historical && (directoryState === 'failed' || (reviewed?.month === summaryMonth && !reviewed.rows)) &&
+          <small role="status">Verified payments could not be loaded for this month.</small>}
       </div>
       <dl className="finance-statement__figures">
         <div><dt>Collection rate</dt><dd>{rate}</dd></div>
@@ -268,11 +303,11 @@ export function ManagementPaymentsWorkspace({ initialSearch = '' }: { initialSea
             {statusFilters.map(({ value, label }) => <button type="button" key={value} aria-pressed={status === value}
               onClick={() => { setStatus(value); setPage(1); }}>{label}</button>)}
           </div>
-          <FilterDropdown label="Submission month" icon="calendar" value={month} onChange={value => { setMonth(value); setPage(1); }} options={[{ value:'',label:'All Months' }, ...Array.from({ length:12 },(_,index) => { const date = new Date(`${currentMonth}-01T00:00:00Z`); date.setUTCMonth(date.getUTCMonth()-index); return { value:date.toISOString().slice(0,7),label:date.toLocaleString(undefined,{ month:'long',year:'numeric',timeZone:'UTC' }) }; })]} />
+          <FilterDropdown label="Submission month" icon="calendar" value={month} onChange={value => { setMonth(value); setPage(1); }} options={[{ value: '', label: 'All Months' }, ...monthOptions]} />
         </div>
       <section className="payment-table-panel" aria-label="Payment submissions"><div className="payment-table-scroll"><table className="payment-table">{(loading || rows.length > 0) && <thead><tr><th scope="col">Tenant / Room</th><th scope="col">Amount</th><th scope="col">Submitted</th><th scope="col">Status</th></tr></thead>}
-        <tbody>{loading && !rows.length ? <tr><td colSpan={4}><DataSkeleton label="Loading payment records" variant="table" /></td></tr> : rows.length ? rows.map(row => <tr key={String(row.id)} onClick={() => { setSelected(row);setCreating(false); }} className={selected?.id === row.id ? 'is-selected' : ''}>
-          <td><button type="button" className="payment-row-select" onClick={() => { setSelected(row);setCreating(false); }}><ProfilePhoto key={String(row.tenant_id)} className="payment-tenant-avatar" userId={String(row.tenant_id)} fallback={initials(tenantName(row.tenant_id))} /><span><strong>{tenantName(row.tenant_id)}</strong><small>Room {roomName(row.tenant_id)}</small></span></button></td>
+        <tbody>{loading && !rows.length ? <tr><td colSpan={4}><DataSkeleton label="Loading payment records" variant="table" /></td></tr> : rows.length ? rows.map(row => <tr key={String(row.id)} onClick={() => { setSelected(row); }} className={selected?.id === row.id ? 'is-selected' : ''}>
+          <td><button type="button" className="payment-row-select" onClick={() => { setSelected(row); }}><ProfilePhoto key={String(row.tenant_id)} className="payment-tenant-avatar" userId={String(row.tenant_id)} fallback={initials(tenantName(row.tenant_id))} /><span><strong>{tenantName(row.tenant_id)}</strong><small>Room {roomName(row.tenant_id)}</small></span></button></td>
           <td><strong className="payment-ledger-amount">{paymentAmount(isMultiPeriod(row) ? row.batch_total : row.amount, row.invoice_id)}</strong><small className="payment-submitted-time">{submissionPeriod(row)}</small></td><td>{row.created_at ? submissionDate.format(new Date(String(row.created_at))) : '—'}<small className="payment-submitted-time">{new Date(String(row.created_at)).toLocaleTimeString(undefined,{ hour:'numeric',minute:'2-digit' })}</small></td><td><span className={`payment-status payment-status--${row.status}`}>{row.status === 'pending' ? 'For Review' : row.status === 'approved' ? 'Verified' : 'Rejected'}</span></td>
         </tr>) : <tr><td colSpan={4}><div className="payment-empty"><span className="payment-empty__icon"><Icon name="fileSearch" /></span><strong>No payment submissions to display</strong><p>{search || status || month ? 'Try another search or change the filters.' : 'Payment records will appear here when available.'}</p></div></td></tr>}</tbody>
       </table></div>{count > 25 && <div className="operational-pagination"><button type="button" disabled={page===1} onClick={() => setPage(page-1)}>Previous</button><span>{page} / {Math.ceil(count/25)}</span><button type="button" disabled={page*25>=count} onClick={() => setPage(page+1)}>Next</button></div>}</section>
@@ -333,25 +368,6 @@ export function ManagementPaymentsWorkspace({ initialSearch = '' }: { initialSea
         <label>Reason if rejected<textarea name="note" rows={3} maxLength={500} /></label>
         {rejectError && <p role="alert">{rejectError}</p>}
         <div className="ps-overlay__actions"><button className="button payment-review-reject" name="status" value="rejected" disabled={busy}>{busy ? 'Rejecting…' : 'Reject payment'}</button><button type="button" className="button button--secondary" disabled={busy} onClick={() => setRejecting(false)}>Cancel</button></div>
-      </form>
-    </ResponsiveOverlay>
-    <ResponsiveOverlay
-      open={creating}
-      onClose={() => setCreating(false)}
-      title="Create invoice"
-      description="Monthly rent is due by the 7th. A prorated first-month bill is due on the last day of that month."
-      variant="drawer"
-    >
-      <form className="operational-form payment-detail-form" onSubmit={createInvoice}>
-        <label>Tenant<select name="tenant_id" required defaultValue=""><option value="" disabled>Select tenant</option>{tenants.map(row => <option key={String(row.user_id)} value={String(row.user_id)}>{show(row.display_name)}</option>)}</select></label>
-        <label>Coverage start<CalendarDateInput name="coverage_start" required /></label>
-        <label>Coverage end (six months minus one day)<CalendarDateInput name="coverage_end" required /></label>
-        <label>Due date<CalendarDateInput name="due_on" required /></label>
-        <p className="rent-due-policy-hint">For monthly rent, the system sets full-month invoices to the 7th and prorated first-month invoices to the last day of the month.</p>
-        <label>Amount<input name="amount" type="number" min="0.01" step="0.01" required /></label>
-        <label>Currency code<input name="currency" maxLength={3} minLength={3} required /></label>
-        <label>Note<input name="note" maxLength={500} /></label>
-        <div className="ps-overlay__actions"><button className="button button--primary" disabled={busy}>{busy ? 'Creating…' : 'Create Invoice'}</button><button type="button" className="button button--secondary" onClick={() => setCreating(false)}>Cancel</button></div>
       </form>
     </ResponsiveOverlay>
   </div>;

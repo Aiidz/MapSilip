@@ -148,9 +148,14 @@ export function TenantRentBalances({ invoices, tenants, rooms, assignments, revi
                 {identity}
               </button></td>
               <td>{totals(row.amounts, row.status === 'paid' ? 'paid' : 'outstanding')}
-                <small className="payment-submitted-time">{row.status === 'paid' ? 'Verified' : 'Outstanding'}</small></td>
+                <small className="payment-submitted-time balance-amount-note">{row.status === 'paid' ? 'Verified' : 'Outstanding'}</small></td>
               <td>{row.due ? <time dateTime={row.due}>{dueDate.format(new Date(row.due))}</time> : '—'}</td>
-              <td><span className={`payment-status payment-status--${badgeStyles[row.status]}`}>{statuses[row.status]}</span></td>
+              <td><span className={`payment-status payment-status--${badgeStyles[row.status]}`}>
+                {row.status === 'unpaid' ? <>
+                  <span className="balance-status-full">{statuses.unpaid}</span>
+                  <span className="balance-status-compact">Not due</span>
+                </> : statuses[row.status]}
+              </span></td>
             </tr>;
           }) : <tr><td colSpan={4}><div className="payment-empty">
             <span className="payment-empty__icon"><Icon name="fileSearch" /></span><strong>No tenant balances match this view</strong>
