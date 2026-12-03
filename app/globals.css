@@ -5403,6 +5403,21 @@ button.room-context__person:hover, button.room-context__person:focus-visible { b
 .caretaker-response-form > label { display:grid; gap:6px; font-size:11px; }
 .caretaker-response-form textarea { min-height:65px; }
 .caretaker-response-form > div { grid-column:1 / -1; display:flex; justify-content:flex-end; gap:8px; }
+.caretaker-response-form > .maintenance-status-field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.maintenance-status-field .payment-dropdown > summary {
+  min-height: 44px;
+  background: var(--surface-soft);
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 500;
+}
+.maintenance-status-field .payment-dropdown__menu svg { width: 18px; height: 18px; flex: none; }
 .caretaker-response-form .button { min-height:34px; padding-inline:12px; font-size:11px; }
 @media(max-width:759px) { .caretaker-response-form { grid-template-columns:1fr; } }
 .caretaker-room-tools { display:grid; grid-template-columns:minmax(180px,240px) minmax(220px,1fr); gap:10px; max-width:760px; margin-bottom:14px; }

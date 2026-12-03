@@ -357,8 +357,8 @@ export function CaretakerMaintenance({ initialRoomId, management = false, initia
             <span className="concerns-modal-original__label">Resident Request</span>
             <p className="concerns-original">{String(selected.description || 'No description provided.')}</p>
           </div>
-          <div style={{ gridColumn: '1 / -1', width: '100%' }}>
-            <span style={{ display: 'block', marginBottom: '6px', fontSize: '0.85rem', fontWeight: 600 }}>Update status</span>
+          <div className="maintenance-status-field">
+            <span>Update status</span>
             <input type="hidden" name="status" value={statusValue} />
             <FilterDropdown
               label="Update status"
