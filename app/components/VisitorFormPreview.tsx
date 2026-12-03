@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type PointerEvent } from 'react';
+import { Icon } from './Icon';
 import { CalendarDateInput } from './CalendarDateInput';
 import { ResponsiveOverlay } from './ResponsiveOverlay';
 
@@ -12,6 +13,120 @@ function manilaClock(now: Date) {
 
 const timeValue = (minute: number) => `${String(Math.floor(minute / 60)).padStart(2, '0')}:${String(minute % 60).padStart(2, '0')}`;
 const timeLabel = (minute: number) => `${Math.floor(minute / 60) % 12 || 12}:${String(minute % 60).padStart(2, '0')} ${minute < 720 ? 'AM' : 'PM'}`;
+
+function VisitTimePicker({ label, name, value, min, max, disabled, onChange }: {
+  label: string; name: string; value: string; min: number; max: number;
+  disabled?: boolean; onChange: (value: string) => void;
+}) {
+  const popup = useRef<HTMLDialogElement>(null);
+  const [typed, setTyped] = useState(false);
+  const [typedHour, setTypedHour] = useState('');
+  const [step, setStep] = useState<'hour' | 'minute'>('hour');
+  const [draft, setDraft] = useState('');
+  const [hours, minutes] = draft.split(':').map(Number);
+  const pm = hours >= 12;
+  const dialAngle = step === 'hour' ? (hours || 0) * 30 : (minutes || 0) * 6;
+  const valid = (!typed || (Number(typedHour) >= 1 && Number(typedHour) <= 12)) && /^\d{2}:\d{2}$/.test(draft) && hours < 24 && minutes < 60 && hours * 60 + minutes >= min && hours * 60 + minutes <= max;
+  function moveHand(event: PointerEvent<HTMLDivElement>) {
+    if (!event.currentTarget.hasPointerCapture(event.pointerId)) return;
+    const dial = event.currentTarget.getBoundingClientRect();
+    const x = event.clientX - (dial.left + dial.width / 2);
+    const y = event.clientY - (dial.top + dial.height / 2);
+    if (Math.hypot(x, y) < 12) return;
+    const angle = (Math.atan2(x, -y) + Math.PI * 2) % (Math.PI * 2);
+    const tick = Math.round(angle / (Math.PI / 6)) % 12;
+    const hourStart = (tick + (pm ? 12 : 0)) * 60;
+    if (step === 'hour') {
+      if (hourStart <= max && hourStart + 59 >= min) {
+        setDraft(timeValue(Math.min(max, Math.max(min, hourStart + (minutes || 0)))));
+      }
+    } else {
+      const next = hours * 60 + tick * 5;
+      if (next >= min && next <= max) setDraft(timeValue(next));
+    }
+  }
+
+  return <div className="visit-time-picker">
+    <span>{label}</span>
+    <input type="hidden" name={name} value={value} />
+    <button type="button" className="button button--secondary" disabled={disabled || min > max} aria-haspopup="dialog" aria-label={`Choose ${label.toLowerCase()}`}
+      onClick={() => { const initial = value || timeValue(min); setDraft(initial); setTypedHour(String(Number(initial.slice(0, 2)) % 12 || 12).padStart(2, '0')); setStep('hour'); popup.current?.showModal(); }}>
+      {value ? timeLabel(Number(value.slice(0, 2)) * 60 + Number(value.slice(3))) : 'Select time'}
+    </button>
+    <dialog ref={popup} className="visit-time-picker__popup" aria-label={label}>
+      <div className="visit-time-picker__panel">
+      <strong>{label}</strong>
+      <div className="visit-time-picker__digits">
+        {typed ? <input type="text" inputMode="numeric" maxLength={2} aria-label="Hour" value={typedHour}
+          onChange={event => {
+            const hour = event.target.value.replace(/\D/g, '');
+            setTypedHour(hour);
+            if (Number(hour) >= 1 && Number(hour) <= 12) {
+              setDraft(`${String(Number(hour) % 12 + (pm ? 12 : 0)).padStart(2, '0')}:${draft.split(':')[1] ?? ''}`);
+            }
+          }} onKeyDown={event => { if (event.key === 'Enter') event.preventDefault(); }} />
+          : <button type="button" aria-label="Select hour" aria-pressed={step === 'hour'} onClick={() => setStep('hour')}>{String(hours % 12 || 12).padStart(2, '0')}</button>}
+        <span aria-hidden="true">:</span>
+        {typed ? <input type="text" inputMode="numeric" maxLength={2} aria-label="Minute" value={draft.split(':')[1] ?? ''}
+          onChange={event => setDraft(`${draft.split(':')[0]}:${event.target.value.replace(/\D/g, '')}`)}
+          onBlur={() => setDraft(current => {
+            const [hour, minute] = current.split(':');
+            return `${hour}:${minute ? minute.padStart(2, '0') : ''}`;
+          })} onKeyDown={event => { if (event.key === 'Enter') event.preventDefault(); }} />
+          : <button type="button" aria-label="Select minute" aria-pressed={step === 'minute'} onClick={() => setStep('minute')}>{String(minutes || 0).padStart(2, '0')}</button>}
+          <div>{[false, true].map(period => {
+            const start = period ? 720 : 0;
+            const earliest = Math.max(min, start);
+            const latest = Math.min(max, start + 719);
+            const target = ((hours || 0) % 12) * 60 + start + (minutes || 0);
+            return <button type="button" key={String(period)} aria-pressed={pm === period}
+              disabled={earliest > latest}
+              onClick={() => {
+                if (typed) {
+                  setDraft(`${String((hours || 0) % 12 + (period ? 12 : 0)).padStart(2, '0')}:${draft.split(':')[1] ?? ''}`);
+                } else setDraft(timeValue(Math.min(latest, Math.max(earliest, target))));
+              }}>{period ? 'PM' : 'AM'}</button>;
+          })}</div>
+        </div>
+        {!typed && <div className="visit-time-picker__dial" aria-label={step === 'hour' ? 'Hours' : 'Minutes'}
+          onPointerDown={event => {
+            if (!event.isPrimary || event.button !== 0 ||
+                !(event.target as Element).closest('.visit-time-picker__handle, button[aria-pressed="true"]')) return;
+            event.preventDefault();
+            event.currentTarget.setPointerCapture(event.pointerId);
+          }}
+          onPointerMove={moveHand}
+          onPointerUp={event => {
+            if (event.currentTarget.hasPointerCapture(event.pointerId) && step === 'hour') setStep('minute');
+          }}>
+          <span className="visit-time-picker__hand" aria-hidden="true" style={{ transform: `rotate(${dialAngle}deg)` }}>
+            <span className="visit-time-picker__handle" data-between-ticks={step === 'minute' && minutes % 5 !== 0} />
+          </span>
+          {Array.from({ length: 12 }, (_, index) => {
+            const angle = index * Math.PI / 6;
+            const selected = step === 'hour' ? hours % 12 === index : minutes === index * 5;
+            const hourStart = (index + (pm ? 12 : 0)) * 60;
+            const minuteValue = (hours || 0) * 60 + index * 5;
+            const unavailable = step === 'hour' ? hourStart + 59 < min || hourStart > max : minuteValue < min || minuteValue > max;
+            return <button type="button" key={index} aria-pressed={selected} disabled={unavailable}
+              style={{ left: `${50 + Math.sin(angle) * 38}%`, top: `${50 - Math.cos(angle) * 38}%` }}
+              onClick={() => {
+                setDraft(timeValue(step === 'hour' ? Math.min(max, Math.max(min, hourStart + (minutes || 0))) : minuteValue));
+                if (step === 'hour') setStep('minute');
+              }}>{step === 'hour' ? index || 12 : String(index * 5).padStart(2, '0')}</button>;
+          })}
+        </div>}
+      {!valid && <small>Choose a time from {timeLabel(min)} to {timeLabel(max)}.</small>}
+      <div className="visit-time-picker__actions">
+        <button type="button" className="button button--secondary" aria-label={typed ? 'Use clock' : 'Type time'} title={typed ? 'Use clock' : 'Type time'}
+          onClick={() => { if (typed && !valid) setDraft(timeValue(min)); if (!typed) setTypedHour(String(hours % 12 || 12).padStart(2, '0')); setTyped(!typed); }}>{typed ? <Icon name="clock" /> : <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="3" /><path d="M6 9h2m3 0h2m3 0h2M6 13h2m3 0h2m3 0h2m-10 3h8" /></svg>}</button>
+        <button type="button" className="button button--secondary" onClick={() => popup.current?.close()}>Cancel</button>
+        <button type="button" className="button button--primary" disabled={!valid} onClick={() => { onChange(draft); popup.current?.close(); }}>OK</button>
+      </div>
+      </div>
+    </dialog>
+  </div>;
+}
 
 export function VisitorFormPreview({
   open,
@@ -42,8 +157,6 @@ export function VisitorFormPreview({
   tomorrow.setUTCDate(tomorrow.getUTCDate() + 1);
   const minimumDate = clock.minute >= 21 * 60 + 59 ? tomorrow.toISOString().slice(0, 10) : clock.date;
   const firstArrival = visitDate === clock.date ? Math.max(540, clock.minute + 1) : 540;
-  const arrivalOptions = Array.from({ length: 780 }, (_, index) => index + 540);
-  const departureOptions = Array.from({ length: 780 }, (_, index) => index + 541);
   useEffect(() => {
     if (open && visitDate < minimumDate) {
       const timer = window.setTimeout(() => {
@@ -74,6 +187,7 @@ export function VisitorFormPreview({
       return;
     }
     fields.visitor_name = visitorName;
+    if (!arrival || !departure) { setTimeWarning('Choose an arrival and departure time.'); return; }
     const actualClock = manilaClock(new Date());
     if (visitDate < actualClock.date || (visitDate === actualClock.date && arrival <= timeValue(actualClock.minute))) {
       setTimeWarning('Choose a future arrival time in Manila time.');
@@ -146,20 +260,11 @@ export function VisitorFormPreview({
           </label>
 
           <div className="tenant-form-row">
-            <label htmlFor="arrival">
-              <span>Planned arrival</span>
-              <select id="arrival" name="arrival_time" required value={arrival} onChange={event => { setArrival(event.target.value); setDeparture(''); setTimeWarning(''); }}>
-                <option value="">Select arrival time</option>
-                {arrivalOptions.map(minute => <option key={minute} value={timeValue(minute)} disabled={visitDate < minimumDate || minute < firstArrival}>{timeLabel(minute)}</option>)}
-              </select>
-            </label>
-            <label htmlFor="departure">
-              <span>Planned departure</span>
-              <select id="departure" name="departure_time" required value={departure} disabled={!arrival} onChange={event => { setDeparture(event.target.value); setTimeWarning(''); }}>
-                <option value="">Select departure time</option>
-                {departureOptions.map(minute => <option key={minute} value={timeValue(minute)} disabled={timeValue(minute) <= arrival}>{timeLabel(minute)}</option>)}
-              </select>
-            </label>
+            <VisitTimePicker key={visitDate} label="Planned arrival" name="arrival_time" value={arrival} min={firstArrival} max={1319}
+              disabled={visitDate < minimumDate || busy} onChange={value => { setArrival(value); setDeparture(''); setTimeWarning(''); }} />
+            <VisitTimePicker key={`${visitDate}/${arrival}`} label="Planned departure" name="departure_time" value={departure}
+              min={arrival ? Number(arrival.slice(0, 2)) * 60 + Number(arrival.slice(3)) + 1 : 541} max={1320}
+              disabled={!arrival || busy} onChange={value => { setDeparture(value); setTimeWarning(''); }} />
           </div>
 
           {timeWarning && <p role="alert">{timeWarning}</p>}

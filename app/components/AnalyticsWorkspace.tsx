@@ -1,7 +1,7 @@
 'use client';
 
 import { useAccountRevision } from './useAccountRevision';
-import { contractMetrics } from './ContractOverview';
+import { contractMetrics, fetchContractRenewals } from './ContractOverview';
 import { manilaToday } from '../lib/room-context.mjs';
 import { DashboardBreakdown } from './DashboardBreakdown';
 import { DormOverview } from './DormOverview';
@@ -24,11 +24,15 @@ function counts(rows: Row[], key: (row: Row) => string) {
 export function AnalyticsWorkspace({ children, expenseCard }: { children: React.ReactNode; expenseCard?: React.ReactNode }) {
   const revision = useAccountRevision();
   const [data, setData] = useState<Records>();
+  const [renewals, setRenewals] = useState<Row[]>();
   const [failed, setFailed] = useState(false);
   const [attempt, retry] = useState(0);
   const chartRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const controller = new AbortController();
+    void fetchContractRenewals(controller.signal).then(rows => {
+      if (!controller.signal.aborted) setRenewals(rows);
+    });
     Promise.all(resources.map(async name => [name, await fetchOperationRows(name, controller.signal)] as const))
       .then(entries => { if (!controller.signal.aborted) setData(Object.fromEntries(entries) as Records); })
       .catch(() => { if (!controller.signal.aborted) setFailed(true); });
@@ -49,7 +53,7 @@ export function AnalyticsWorkspace({ children, expenseCard }: { children: React.
   const paid = new Map<unknown, number>();
   for (const row of data.payments) if (row.status === 'approved') paid.set(row.invoice_id, (paid.get(row.invoice_id) ?? 0) + Math.round(Number(row.amount)*100));
   const today = manilaToday();
-  const { expiring, overview } = contractMetrics(data.assignments, data.tenants, data.rooms, today);
+  const { expiring, overview } = contractMetrics(data.assignments, data.tenants, data.rooms, today, renewals);
   const outstanding = data.invoices.filter(row => Math.round(Number(row.amount)*100) > (paid.get(row.id) ?? 0));
   const overdue = outstanding.filter(row => String(row.due_on) < today);
   const pending = data.payments.filter(row => row.status === 'pending');

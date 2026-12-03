@@ -122,7 +122,29 @@ export function RoomContextPanel({ roomId, role, onChanged, presentation = 'acti
       <p className="maintenance-room-floor">{context.room.floor_label}</p>
       <dl className="maintenance-room-metrics"><div><dt>Total Requests</dt><dd>{context.maintenance.length}</dd></div><div><dt>Unresolved</dt><dd>{unresolved}</dd></div></dl>
       <h4>Maintenance Requests ({context.maintenance.length})</h4>
-      <div className="maintenance-room-requests">{context.maintenance.length ? context.maintenance.map(issue => <article key={issue.id}><div><strong>{status(issue.category)}</strong><span className={`maintenance-room-status maintenance-room-status--${issue.status}`}>{issue.status === 'in_progress' ? 'In Progress' : issue.status === 'resolved' ? 'Resolved' : 'Pending'}</span></div><time dateTime={issue.created_at}>{new Date(issue.created_at).toLocaleDateString(undefined,{ month:'short',day:'numeric',year:'numeric' })}</time><details><summary>Request details</summary><p>{issue.description}</p>{issue.staff_response && <p>{issue.staff_response}</p>}<form onSubmit={event => void updateIssue(event,issue)}>{issue.status !== 'resolved' && <><label>Update for tenant<textarea name="response" required minLength={2} maxLength={2000} rows={2} /></label><button className="button button--secondary" disabled={busy}>{issue.status === 'pending' ? 'Start work' : 'Mark resolved'}</button></>}</form></details></article>) : <p>No maintenance requests for this room.</p>}</div>
+      <div className="maintenance-room-requests">
+        {context.maintenance.length ? context.maintenance.map(issue => <article key={issue.id}>
+          <div className="maintenance-request-heading">
+            <div><strong>{status(issue.category)}</strong>
+              <time dateTime={issue.created_at}>{new Date(issue.created_at).toLocaleDateString('en-PH', {
+                month: 'short', day: 'numeric', year: 'numeric', timeZone: 'Asia/Manila',
+              })}</time>
+            </div>
+            <span className={`maintenance-room-status maintenance-room-status--${issue.status}`}>
+              {issue.status === 'in_progress' ? 'In Progress' : issue.status === 'resolved' ? 'Resolved' : 'Pending'}
+            </span>
+          </div>
+          <details>
+            <summary>Request details</summary>
+            <div className="maintenance-request-copy"><strong>Reported issue</strong><p>{issue.description}</p></div>
+            {issue.staff_response && <div className="maintenance-request-copy"><strong>Staff update</strong><p>{issue.staff_response}</p></div>}
+            {issue.status !== 'resolved' && <form onSubmit={event => void updateIssue(event, issue)}>
+              <label>Update for tenant<textarea name="response" placeholder="Write an update…" required minLength={2} maxLength={2000} rows={3} /></label>
+              <button className="button button--primary" disabled={busy}>{issue.status === 'pending' ? 'Start work' : 'Mark resolved'}</button>
+            </form>}
+          </details>
+        </article>) : <p>No maintenance requests for this room.</p>}
+      </div>
       <button type="button" className="button button--secondary maintenance-room-view-all" onClick={onViewRequests}>View All Requests</button>
       {message && <p role="status">{message}</p>}
     </div>;

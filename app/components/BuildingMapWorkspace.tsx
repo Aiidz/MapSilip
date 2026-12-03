@@ -26,8 +26,7 @@ import { RoomVignette } from './IsometricBuilding';
 import { groupRoomsByFloor, modelFloors, mapRoomSlots, roomSlotIndex, roomDisplayNumber, summarizeRoomIssues } from '../lib/building-map.mjs';
 import { pinchView } from '../lib/map-gestures.mjs';
 import type { BuildingIssue, BuildingRoom } from '../lib/building-map.mjs';
-import Link from 'next/link';
-import { ProfilePhoto } from './ProfilePhoto';
+import { VisitorRegisterCard } from './VisitorRegisterCard';
 import { useRouter } from 'next/navigation';
 import { useVisitSchedule } from './useVisitSchedule';
 import { visitPhase, visitTime } from '../lib/visit-schedule';
@@ -341,29 +340,11 @@ export function BuildingMapWorkspace({ role, mode = 'rooms', onOpenRoomRecord, o
           {(selectedRoom || selectedSlotIndex !== null) && <button type="button" aria-label="Close room details" onClick={closeDetails}><CloseIcon /></button>}</div>
         {selectedRoom ? <div className={`building-experience__sheet-body ${visitorLayer ? 'visitor-room-sheet' : heatmap ? 'maintenance-room-sheet' : 'room-management-sheet'}`}>
           {visitorLayer ? <section className="map-visit-detail">
-            <h4>{isMobile ? `Room ${selectedSceneIndex >= 0 ? roomDisplayNumber(selectedRoom.floor_label, selectedSceneIndex) : selectedRoom.room_number} · ` : ''}{schedule.day}</h4>
             {schedule.failed ? <p role="alert">Schedule unavailable. <button onClick={schedule.retry}>Retry</button></p>
               : schedule.loading ? <p role="status">Loading visits…</p>
-              : roomVisits.length ? <div className="map-visit-cards">{roomVisits.map(visit => {
-                const guests = visit.visitor_name.split(' · ');
-                const planner = visit.requester_name || 'Tenant name unavailable';
-                return <article className="visitor-card" key={visit.id}>
-                  <header><ProfilePhoto className="visitor-avatar" userId={visit.tenant_id} fallback={planner[0]} />
-                    <div><h4>{planner}</h4><span className="visitor-status">{visitPhase(visit, schedule.now)}</span></div>
-                  </header>
-                  <dl className="visitor-register__facts">
-                    <div><dt>Arrival</dt><dd>{visitTime(visit.arrival_time)}</dd></div>
-                    <div><dt>Planned departure</dt><dd>{visitTime(visit.departure_time)}</dd></div>
-                  </dl>
-                  <div className="visitor-card__guests">
-                    <h3>{guests.length === 1 ? 'Visitor' : `Visitors (${guests.length})`}</h3>
-                    <ul>{guests.map((guest, index) => <li key={index}>{guest}</li>)}</ul>
-                  </div>
-                  {visit.purpose && <dl className="visitor-register__purpose"><dt>Visit purpose</dt><dd>{visit.purpose}</dd></dl>}
-                </article>;
-              })}</div>
+              : roomVisits.length ? <div className="visitor-register map-visit-cards">{roomVisits.map(visit =>
+                <VisitorRegisterCard key={visit.id} visit={visit} now={schedule.now} />)}</div>
               : <p>No visits scheduled for this room.</p>}
-            <Link href="/management/visitors?view=list">Visitor register →</Link>
           </section> : <><RoomVignette index={selectedSceneIndex} floorLabel={selectedRoom.floor_label} />
           <dl className="building-experience__facts">
             <div><dt>Floor</dt><dd>{selectedRoom.floor_label}</dd></div>

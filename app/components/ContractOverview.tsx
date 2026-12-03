@@ -7,7 +7,7 @@ import { MetricDetails, type Metric } from './MetricDetails';
 
 type Row = Record<string, unknown>;
 
-export function contractMetrics(assignments: Row[], tenants: Row[], rooms: Row[], today = manilaToday()) {
+export function contractMetrics(assignments: Row[], tenants: Row[], rooms: Row[], today = manilaToday(), renewals?: Row[]) {
   const [year, month] = today.split('-').map(Number);
   const windowEnd = new Date(Date.UTC(year, month + 1, 1)).toISOString().slice(0, 10);
   const thisMonth = today.slice(0, 7);
@@ -33,10 +33,28 @@ export function contractMetrics(assignments: Row[], tenants: Row[], rooms: Row[]
     overview: [
       metric('Active Contracts', 'Current dated contracts', active),
       metric('Expiring Soon', 'Ending this month or next', upcoming),
-      { ...metric('Renewed', 'Renewal tracking is unavailable', []), value: '—' },
+      {
+        title: 'Renewal Requests',
+        note: renewals ? 'Awaiting owner review' : 'Renewal requests could not be loaded',
+        value: renewals?.length ?? '—',
+        columns: ['Tenant', 'Room', 'Contract end', 'Requested'],
+        records: (renewals ?? []).map(row => ({
+          id: String(row.id),
+          tenantId: String(row.tenant_id),
+          cells: [names.get(row.tenant_id) ?? 'Tenant', roomNames.get(row.room_id) ?? '—', String(row.contract_end_on), String(row.requested_on)],
+          href: '/management/rooms?tenant=' + encodeURIComponent(String(row.tenant_id)),
+        })),
+      },
       metric('New Contracts', 'Started this month', newContracts),
     ],
   };
+}
+
+export async function fetchContractRenewals(signal: AbortSignal): Promise<Row[] | undefined> {
+  try {
+    const response = await fetch('/api/contract-renewals', { signal, cache: 'no-store' });
+    if (response.ok) return await response.json();
+  } catch { /* Renewal tracking can fail independently of the other contract metrics. */ }
 }
 
 export function ContractOverview() {
@@ -50,8 +68,9 @@ export function ContractOverview() {
       fetchOperationRows('assignments', signal),
       fetchOperationRows('tenants', signal),
       fetchOperationRows('rooms', signal),
-    ]).then(([assignments, tenants, rooms]) => {
-      if (!signal.aborted) setMetrics(contractMetrics(assignments, tenants, rooms).overview);
+      fetchContractRenewals(signal),
+    ]).then(([assignments, tenants, rooms, renewals]) => {
+      if (!signal.aborted) setMetrics(contractMetrics(assignments, tenants, rooms, undefined, renewals).overview);
     }).catch(() => { if (!signal.aborted) setError(true); });
     return () => controller.abort();
   }, [attempt]);

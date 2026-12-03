@@ -112,7 +112,7 @@ export function CaretakerMaintenance({ initialRoomId, management = false, initia
   const load = useCallback(async () => {
     try {
       const params = new URLSearchParams({ resource:'maintenance',page:String(page),pageSize:'100' });
-      const response = await fetch(`/api/operations?${params}`);
+      const response = await fetch(`/api/operations?${params}`, { cache: 'no-store' });
       if (!response.ok) throw new Error();
       const result = await response.json();
       setRows(result.rows);
@@ -125,6 +125,11 @@ export function CaretakerMaintenance({ initialRoomId, management = false, initia
       setError('Maintenance requests could not be loaded.');
     }
   },[page]);
+
+  const refreshMaintenance = useCallback(async () => {
+    await load();
+    setSummaryVersion(version => version + 1);
+  }, [load]);
 
   useEffect(() => { const timer=window.setTimeout(() => void load(),150);return () => window.clearTimeout(timer); },[load, revision]);
 
@@ -215,8 +220,8 @@ export function CaretakerMaintenance({ initialRoomId, management = false, initia
       <button type="button" className={view === 'list' ? 'is-active' : ''} aria-pressed={view === 'list'} onClick={() => setView('list')}><Icon name="wrench" />Maintenance List</button>
     </div>
     {view === 'building' ? (management
-      ? <ManagementBuildingMap mode="maintenance" initialSelectedRoomId={initialRoomId} onViewRequests={() => setView('list')} />
-      : <BuildingMapWorkspace role="caretaker" mode="maintenance" initialSelectedRoomId={initialRoomId} onViewRequests={() => setView('list')} />) : <>
+      ? <ManagementBuildingMap mode="maintenance" initialSelectedRoomId={initialRoomId} onViewRequests={() => setView('list')} onRecordsChanged={refreshMaintenance} />
+      : <BuildingMapWorkspace role="caretaker" mode="maintenance" initialSelectedRoomId={initialRoomId} onViewRequests={() => setView('list')} onRecordsChanged={refreshMaintenance} />) : <>
     <div className="caretaker-maintenance-layout concerns-maintenance-layout">
       <div className="caretaker-request-list concerns-request-list">
         <div className="caretaker-room-tools concerns-tools">

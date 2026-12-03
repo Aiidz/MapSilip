@@ -3,6 +3,7 @@
 import { useAccountRevision } from './useAccountRevision';
 import { useCallback, useEffect, useState } from 'react';
 import { EmptyState, PageHeader } from './ui';
+import { VisitorRegisterCard } from './VisitorRegisterCard';
 import { ProfilePhoto } from './ProfilePhoto';
 import { Icon } from './Icon';
 import { DataSkeleton } from './DataSkeleton';
@@ -64,6 +65,7 @@ export function VisitorsWorkspace({ tenant = false, visitId, embedded = false }:
     {error && <p role="alert">{error} <button onClick={()=>void load()}>Retry</button></p>}
     {loading ? <DataSkeleton label="Loading visits" /> : <section className="visitors-feed" aria-label="Planned visits">
       {rows.map(row=>{
+        if (!tenant) return <VisitorRegisterCard key={row.id} visit={row} now={now} />;
         const phase = visitPhase(row, now);
         const canCancel = tenant && row.owned && phase === 'Planned';
         const canCheckOut = tenant && row.owned && row.tracksDeparture
@@ -78,23 +80,15 @@ export function VisitorsWorkspace({ tenant = false, visitId, embedded = false }:
             fallback={heading.slice(0, 1).toUpperCase()} />
           <div><h2 title={heading}>{heading}</h2><span className="visitor-status">{phase === 'Departure unconfirmed' ? 'Schedule ended · Checkout pending' : phase}</span></div>
         </header>
-        {tenant ? <dl className="tenant-visitor-list__schedule">
+        <dl className="tenant-visitor-list__schedule">
           <div><dt>Visit date</dt><dd><time dateTime={row.visit_on}>{visitDateLabel.format(new Date(row.visit_on))}</time></dd></div>
           <div><dt>Arrival</dt><dd>{time(row.arrival_time)}</dd></div>
           <div><dt>Planned departure</dt><dd>{time(row.departure_time)}</dd></div>
-        </dl> : <>
-          <div className="visitor-register__date"><Icon name="calendar" /><time dateTime={row.visit_on}>{visitDateLabel.format(new Date(row.visit_on))}</time></div>
-          <dl className="visitor-register__facts">
-            <div><dt>Arrival</dt><dd>{time(row.arrival_time)}</dd></div>
-            <div><dt>Planned departure</dt><dd>{time(row.departure_time)}</dd></div>
-            <div><dt>Room</dt><dd>{row.room ? `Room ${row.room.room_number.replace(/^room\s+/i, '')}` : 'Unassigned'}{row.room?.floor_label && <small>{row.room.floor_label}</small>}</dd></div>
-          </dl>
-        </>}
+        </dl>
         <div className="visitor-card__guests">
           <h3>{guests.length === 1 ? 'Visitor' : `Visitors (${guests.length})`}</h3>
           <ul>{guests.map((guest, index) => <li key={index}>{guest}</li>)}</ul>
         </div>
-        {!tenant && row.purpose && <dl className="visitor-register__purpose"><dt>Visit purpose</dt><dd>{row.purpose}</dd></dl>}
         {tenant && (row.purpose || canCancel || canCheckOut) && <footer className="visitor-actions">
           {row.purpose && <p className="visitor-purpose"><span>Purpose</span>{row.purpose}</p>}
           {canCancel && <button className="button button--secondary" disabled={Boolean(busy)} onClick={() => void cancel(row.id)}>
